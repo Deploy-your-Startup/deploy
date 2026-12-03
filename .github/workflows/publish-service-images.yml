@@ -100,6 +100,8 @@ jobs:
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           TAG: ${{ env.DOCKER_IMAGE_TAG }}
         run: |
+          # GitHub preserves owner/repository case; registry paths must be lowercase.
+          IMAGE="${IMAGE,,}"
           skopeo copy --all --authfile "$HOME/.docker/config.json" \
             "oci-archive:$RUNNER_TEMP/production-image.tar" "docker://$IMAGE:$TAG"
           skopeo copy --all --authfile "$HOME/.docker/config.json" \
