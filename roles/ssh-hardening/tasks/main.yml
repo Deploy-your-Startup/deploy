@@ -1,0 +1,68 @@
+---
+- name: Validate the existing OpenSSH configuration
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+  check_mode: false
+
+- name: Install and verify the SSH authentication policy
+  block:
+    - name: Disable password and keyboard-interactive authentication
+      ansible.builtin.copy:
+        src: 00-startup-keys-only.conf
+        dest: /etc/ssh/sshd_config.d/00-startup-keys-only.conf
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      register: ssh_hardening_drop_in
+
+    - name: Confirm the effective OpenSSH authentication methods
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: ssh_hardening_effective
+      changed_when: false
+      failed_when: >-
+        ssh_hardening_effective.rc != 0
+        or 'passwordauthentication no' not in ssh_hardening_effective.stdout_lines
+        or 'kbdinteractiveauthentication no' not in ssh_hardening_effective.stdout_lines
+        or 'pubkeyauthentication yes' not in ssh_hardening_effective.stdout_lines
+      when: not ansible_check_mode
+
+    - name: Reload OpenSSH after validating the policy
+      ansible.builtin.systemd_service:
+        name: ssh.service
+        state: reloaded
+      register: ssh_hardening_reload
+      when:
+        - not ansible_check_mode
+        - ssh_hardening_drop_in is changed
+
+  rescue:
+    - name: Restore the previously managed SSH configuration
+      ansible.builtin.copy:
+        src: "{{ ssh_hardening_drop_in.backup_file }}"
+        dest: /etc/ssh/sshd_config.d/00-startup-keys-only.conf
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      when: ssh_hardening_drop_in.backup_file is defined
+
+    - name: Remove a newly installed SSH policy that failed validation
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/00-startup-keys-only.conf
+        state: absent
+      when:
+        - ssh_hardening_drop_in is changed
+        - ssh_hardening_drop_in.backup_file is not defined
+
+    - name: Reload the restored configuration if the original reload failed
+      ansible.builtin.systemd_service:
+        name: ssh.service
+        state: reloaded
+      when:
+        - ssh_hardening_reload is defined
+        - ssh_hardening_reload is failed
+
+    - name: Report the unsuccessful SSH hardening
+      ansible.builtin.fail:
+        msg: "The SSH policy could not be applied. Check the preceding OpenSSH validation or reload result."
