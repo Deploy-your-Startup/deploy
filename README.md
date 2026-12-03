@@ -38,6 +38,38 @@ explicit project configuration; merging these roles enables no production
 service automatically. See [role distribution](docs/role-distribution.md) and
 [the authentication decision](docs/adr/0010-owner-managed-shared-keycloak.md).
 
+## Hetzner Inference for a backend
+
+A backend can use its own Inference Token and monthly spending cap. From the
+application repository, run the following with a version of the
+[Startup CLI](https://github.com/Deploy-your-Startup/cli) that includes
+`startup hetzner inference setup`. Pass `--dry-run` to preview the setup.
+
+```bash
+startup hetzner inference setup --environment production \
+  --name sample-app-production --cost-cap 1.00
+```
+
+The CLI uses the read/write Hetzner Cloud credential for that environment,
+then stores the new Inference Token in `deployment/group_vars/production.yml`
+as the encrypted field `backend_hetzner_inference_token`. The amount is
+EUR per calendar month before VAT. Use a distinct token name for each
+application and environment. Requests Hetzner has already accepted can
+take total usage above the cap.
+[Hetzner limits](https://docs.hetzner.com/ai/inference-api/api-usage/limits/)
+
+Add the field to the existing backend Secret template and keep the backend's
+existing Secret reference. For example, with a Secret using `data`:
+
+```yaml
+data:
+  HETZNER_INFERENCE_TOKEN: "{{ backend_hetzner_inference_token | b64encode }}"
+```
+
+Configure the backend to use `https://inference.hetzner.com/v1` and a model
+from the Hetzner catalog. The backend authenticates with the Inference Token.
+[API compatibility](https://docs.hetzner.com/ai/inference-api/api-usage/compatibility/)
+
 ## Available Workflows
 
 ### Generic Service Build and Deploy
