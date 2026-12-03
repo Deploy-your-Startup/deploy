@@ -24,6 +24,7 @@
     - prepare-kubeconfig
     - project-namespace
     - python
+    - ssh-hardening
     - tailscale
     - tailscale-auth
   tasks:

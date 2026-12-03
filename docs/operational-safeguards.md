@@ -66,5 +66,8 @@ behaviour, not version numbers.
   is closed by default (`firewall_api_source_ips: []`); clients reach it through
   the SSH tunnel from `startup ansible kubeconfig`. SSH stays public for hosted
   CI runners; restrict `firewall_ssh_source_ips` for fixed runners.
+- The [SSH hardening role](../roles/ssh-hardening/README.md) disables password
+  authentication when selected in a maintenance play. Review key-based operator
+  and deployment access before rolling it out on a shared cluster.
 - Set `cert_manager_acme_email` to an operator-owned address if ACME contact
   notifications are wanted. No maintainer address is supplied.
