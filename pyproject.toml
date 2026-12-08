@@ -3,9 +3,9 @@ name = "deploy-your-startup-role-checks"
 version = "0.0.0"
 requires-python = ">=3.14"
 dependencies = [
-  "ansible==14.4.0",
+  "ansible==15.1.0",
   # Runtime requirement of the hetzner.hcloud collection; same pin as the CLI.
-  "hcloud==2.25.1",
+  "hcloud==2.28.0",
   "playwright==1.63.0",
   "pytest==9.1.1",
   "pytest-xdist==3.8.0",

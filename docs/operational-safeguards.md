@@ -35,6 +35,10 @@ behaviour, not version numbers.
 
 - Kubernetes Secrets are applied with task output and diffs censored. k3s
   installation tokens are passed through the environment in censored tasks.
+- Ansible 15 also masks decrypted Vault values in its output as `$REDACTED$`.
+  Keep `no_log: true` on tasks that handle secrets: masking only matches the
+  exact value, not the Base64 copies in Secret manifests or values read from the
+  environment. Projects get this masking once their locked CLI ships Ansible 15.
 - New K3s clusters encrypt Kubernetes Secrets at rest with `secretbox`. New
   servers inherit the cluster's setting. Existing servers keep their configuration. To enable
   encryption on an existing cluster, verify a backup and its matching server
