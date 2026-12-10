@@ -61,6 +61,11 @@ artifact disappears, changes or fails verification **after** selection, the job
 fails before registry login/publication; rerun manually for fresh checks. No
 failed, cancelled or unexpectedly skipped fresh checks authorize deployment.
 
+The publish job pushes the run tag and `latest` from the same OCI archive and
+never reads a tag back from the registry, which may not serve a just-pushed
+manifest yet. Fresh image artifacts are named per run attempt, so a failed
+deploy needs **Re-run all jobs**; **Re-run failed jobs** finds no artifact.
+
 Images and checks must depend on tracked source and the declared workflow
 inputs. Branch-name/commit-derived build behavior, mutable external build
 contexts and fresh upstream dependency resolution are not represented by a Git

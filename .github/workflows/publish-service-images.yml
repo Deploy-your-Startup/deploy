@@ -102,10 +102,13 @@ jobs:
         run: |
           # GitHub preserves owner/repository case; registry paths must be lowercase.
           IMAGE="${IMAGE,,}"
-          skopeo copy --all --authfile "$HOME/.docker/config.json" \
-            "oci-archive:$RUNNER_TEMP/production-image.tar" "docker://$IMAGE:$TAG"
-          skopeo copy --all --authfile "$HOME/.docker/config.json" \
-            "docker://$IMAGE:$TAG" "docker://$IMAGE:latest"
+          # Push both tags from the archive: reading back the tag just pushed
+          # can fail with "manifest unknown" before the registry serves it.
+          # The layers already exist, so the second push only adds the tag.
+          for tag in "$TAG" latest; do
+            skopeo copy --all --authfile "$HOME/.docker/config.json" \
+              "oci-archive:$RUNNER_TEMP/production-image.tar" "docker://$IMAGE:$tag"
+          done
       - name: Deploy service
         uses: Deploy-your-Startup/deploy/.github/actions/deploy@main
         with:
