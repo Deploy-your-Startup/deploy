@@ -28,6 +28,10 @@ uv sync --locked
 uv run --locked playwright install --only-shell chromium
 ```
 
+The tests install the collections pinned in `requirements.yml` into `.collections/`
+and ignore those in `~/.ansible`, so they use the versions projects get. The first
+run and every pin change need access to Ansible Galaxy.
+
 `./make.sh test` runs independent scenarios in parallel pytest-xdist workers
 against one Docker daemon. After their teardown, it runs the three-server K3s
 encryption check and the KPI browser tests serially. This leaves Docker network

@@ -375,7 +375,9 @@ def provision_startups(stack, client_secrets):
          "--tags", "keycloak-client"],
         cwd=directory, capture_output=True, text=True, timeout=90,
         env={**os.environ, "ANSIBLE_ROLES_PATH": str(ROOT / "roles"),
-             "ANSIBLE_COLLECTIONS_PATH": str(directory / "collections"),
+             # The Kubernetes stand-in comes first, then the pinned collections.
+             "ANSIBLE_COLLECTIONS_PATH": os.pathsep.join([
+                 str(directory / "collections"), os.environ["ANSIBLE_COLLECTIONS_PATH"]]),
              "ANSIBLE_PYTHON_INTERPRETER": sys.executable,
              "ANSIBLE_LOCAL_TEMP": str(directory / "ansible"),
              "ANSIBLE_REMOTE_TEMP": str(directory / "ansible-remote"),
