@@ -145,7 +145,7 @@ def test_shared_workflow_separates_cancellation_from_the_application_publication
     assert deployment['uses'] == './.github/workflows/publish-service-images.yml'
     assert deployment['concurrency']['cancel-in-progress'] == 'false'
     assert 'github.ref' not in deployment['concurrency']['group']
-    assert set(deployment['needs']) == {'verify', 'infrastructure-ready'}
+    assert deployment['needs'] == 'verify'
     assert "needs.verify.result == 'success'" in deployment['if']
     assert "github.event_name != 'pull_request'" in deployment['if']
     # THEN the gate still protects every service, and freshness runs once inside
@@ -172,15 +172,25 @@ def test_all_mutating_paths_share_one_environment_lock_without_waiting_inside_it
         assert lock['cancel-in-progress'] == 'false'
         group = lock['group'].replace(" || 'production'", '')
         assert group == 'startup-deploy-${{ inputs.environment }}'
-    for jobs in [build, direct]:
-        assert 'concurrency' not in jobs['infrastructure-ready']
-        assert 'infrastructure-ready' in jobs['publish' if jobs is build else 'deploy']['needs']
+    assert 'concurrency' not in direct['infrastructure-ready']
+    assert direct['deploy']['needs'] == 'infrastructure-ready'
+    assert 'infrastructure-ready' not in build
+    checks = workflow('verify-service-images.yml')['jobs']['checks']['steps']
+    wait = next(s for s in checks if '/wait-for-infrastructure@' in s.get('uses', ''))
+    assert wait['if'] == "github.event_name != 'pull_request'"
+    assert checks.index(wait) > 0
     # THEN any gate still inside the shared lock is nonblocking, avoiding a
     # dependency cycle when infrastructure is queued for that same lock.
     publish = workflow('publish-service-images.yml')['jobs']
     for steps in [direct['deploy']['steps'], publish['publish']['steps']]:
         wait = next(s for s in steps if '/wait-for-infrastructure@' in s.get('uses', ''))
         assert wait['with']['timeout_minutes'] == '0'
+    inline = publish['publish']['steps'][-1]
+    assert '/deployment-health@' in inline['uses']
+    assert "strategy.job-total == 1" in inline['if']
+    assert "include[1].service != ''" in publish['health']['if']
+    for check in [inline, publish['health']]:
+        assert "health_url != ''" in check['if']
     assert set(publish['health']['needs']) == {'current', 'publish'}
     assert '/deployment-health@' in publish['health']['steps'][0]['uses']
 
