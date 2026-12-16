@@ -472,3 +472,45 @@ def test_real_workflow_gate_preserves_full_fallback(reuse, prepare, proof, integ
         'INTEGRATION_RESULT': integration, 'IMAGE_RESULT': image, 'E2E_RESULT': e2e, 'RUN_E2E': 'true'})
     # THEN only verified reuse or a completely green fresh pipeline can publish.
     assert result.returncode == expected
+
+
+@pytest.mark.parametrize('case', ['push', 'pull_request', 'workflow_dispatch', 'failed', 'shared',
+                                  'context', 'disabled', 'skipped', 'missing', 'forced', 'rename'])
+def test_service_selection_uses_real_git_and_previous_deployment(github, case):
+    # GIVEN a two-service application with a change against a known parent.
+    workspace = github['workspace']
+    base = github['squash']
+    (workspace / 'frontend').mkdir()
+    (workspace / 'frontend/page').write_text('new')
+    if case == 'shared':
+        (workspace / 'shared.txt').write_text('shared')
+    if case == 'rename':
+        (workspace / 'app.txt').rename(workspace / 'frontend/moved')
+    git(workspace, 'add', '.')
+    git(workspace, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-m', 'edit')
+    event = github['runtime'] / 'event.json'
+    event.write_text(json.dumps({'before': base, 'forced': case == 'forced',
+                                 'pull_request': {'base': {'sha': base}}}))
+    matrix = github['matrix']
+    matrix['include'].append({**matrix['include'][0], 'service': 'frontend'})
+    if case == 'context':
+        matrix['include'][0]['additional_build_context'] = 'shared=./shared'
+    current = github['routes']['actions/runs/200']
+    current['head_branch'] = 'main'
+    previous = {**current, 'id': 99, 'head_sha': base,
+                'conclusion': 'failure' if case == 'failed' else 'success'}
+    if case != 'missing':
+        github['routes']['actions/workflows/9/runs?branch=main&per_page=2'] = {'workflow_runs': [current, previous]}
+    github['routes']['actions/runs/99/jobs?per_page=100'] = {'jobs': [{'steps': [
+        {'name': 'Deploy service', 'conclusion': 'skipped' if case == 'skipped' else 'success'}]}]}
+    # WHEN the shipped preparation command chooses the matrix before evidence lookup.
+    result, values = github['invoke']('prepare', BUILD_MATRIX=json.dumps(matrix),
+        BUILD_CONFIGURATION=json.dumps({'reuse_pr_build': case != 'disabled'}),
+        GITHUB_EVENT_NAME=case if case in ('pull_request', 'workflow_dispatch') else 'push',
+        GITHUB_EVENT_PATH=str(event))
+    # THEN unknown or coupled inputs retain the original matrix.
+    assert result.returncode == 0, result.stderr
+    if case in ('push', 'pull_request'):
+        assert json.loads(values['matrix']) == {'include': [matrix['include'][1]]}
+    else:
+        assert 'matrix' not in values

@@ -94,7 +94,11 @@ jobs:
           name: ${{ matrix.service }}-production-image-${{ github.run_attempt }}
           path: ${{ runner.temp }}
       - name: Install image transfer tool
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq skopeo
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq skopeo
+          fi
       - name: Publish checked image without rebuilding
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
@@ -116,7 +120,15 @@ jobs:
           service: ${{ matrix.service }}
           vault_password: ${{ secrets.VAULT_PASSWORD }}
 
+      - name: Verify single-service health
+        if: strategy.job-total == 1 && fromJSON(inputs.configuration).health_url != ''
+        uses: Deploy-your-Startup/deploy/.github/actions/deployment-health@main
+        with:
+          url: ${{ fromJSON(inputs.configuration).health_url }}
+
   health:
+    # Multi-service health must wait for every deployment.
+    if: fromJSON(inputs.configuration).health_url != '' && fromJSON(inputs.matrix).include[1].service != ''
     needs: [current, publish]
     runs-on: ubuntu-latest
     permissions:

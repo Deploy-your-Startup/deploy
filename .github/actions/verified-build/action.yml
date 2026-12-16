@@ -23,6 +23,9 @@ inputs:
     description: Service image to restore
     default: ''
 outputs:
+  matrix:
+    description: Reduced matrix when independent service directories changed
+    value: ${{ steps.verify.outputs.matrix }}
   key:
     description: Fingerprint of source and checks
     value: ${{ steps.verify.outputs.key }}

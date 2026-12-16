@@ -135,9 +135,23 @@ For an application with several services, supply `service: app` (the workflow's
 concurrency/artifact prefix) and `services` as a JSON array, for example
 `[{"service":"backend"},{"service":"frontend","run_tests":false,"require_coverage":false}]`.
 Each entry inherits the common inputs and may override its test, lint, coverage,
-platform and additional-context settings. All services build in parallel; one
+platform and additional-context settings. Selected services build in parallel. One
 browser suite gates publication of all of them. This avoids rebuilding and
 rerunning the same browser suite separately for frontend and backend changes.
+
+For independent service directories, a PR that changes only one directory checks
+only that service. Pushes also require a successful deployment of the exact
+parent on the same branch and workflow at the same shared revision. A missing
+baseline, shared files, additional build contexts or manual runs select every
+service. Set `reuse_pr_build: false` for coupled services that must always run
+together. The selected matrix is part of the PR evidence. The browser gate and
+project preflight still cover the application.
+
+Infrastructure readiness runs in the existing verification gate before the
+deployment lock. A configured health check runs in the publish job for one
+service or after all deployments for multiple services. An empty `health_url`
+starts no health runner and leaves live health unverified.
+
 
 Run all tests locally. `run_e2e: false` skips the additional CI browser
 run; `run_e2e: true` enables it. Dependabot PRs always run E2E in CI. See the [testing decision](docs/adr/0005-local-or-ci-e2e.md).
