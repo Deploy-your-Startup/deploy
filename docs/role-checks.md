@@ -30,7 +30,8 @@ uv run --locked playwright install --only-shell chromium
 
 `./make.sh test` runs independent scenarios in parallel pytest-xdist workers
 against one Docker daemon. After their teardown, it runs the three-server K3s
-encryption check and the KPI browser tests serially. This leaves Docker network
+encryption check, the resource report and VPA checks on a one-server K3s and the
+KPI browser tests serially. This leaves Docker network
 capacity for K3s and gives Chromium a stable network during navigation. Keycloak
 runtime and passkey scenarios also run in this serial phase. They exercise production-mode
 Keycloak/PostgreSQL, confidential clients, realm/session isolation, browser login,

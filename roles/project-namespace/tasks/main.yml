@@ -68,3 +68,20 @@
       tags: always
   when: startup_namespace_policy | bool
   tags: always
+
+- name: Provide resource recommendations without changing workloads
+  ansible.builtin.include_role:
+    name: vertical-pod-autoscaler
+    apply:
+      tags: always
+  when: vertical_pod_autoscaler_enabled | bool
+  tags: always
+
+# Handlers run after every service of the play was applied, so the report sees
+# the manifests of this deployment. No application playbook has to change.
+- name: Schedule the resource report for the end of the deployment
+  ansible.builtin.debug:
+    msg: Resource settings are checked after the services were applied.
+  changed_when: true
+  notify: Report container resource problems
+  tags: always

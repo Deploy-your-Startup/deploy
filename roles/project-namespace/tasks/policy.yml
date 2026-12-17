@@ -16,7 +16,7 @@
               memory: "128Mi"
             default:
               cpu: "1"
-              memory: "1Gi"
+              memory: "{{ startup_container_default_memory_limit }}"
 
 - name: Apply per-startup resource quotas
   kubernetes.core.k8s:

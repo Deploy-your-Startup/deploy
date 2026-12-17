@@ -26,6 +26,7 @@
     - python
     - tailscale
     - tailscale-auth
+    - vertical-pod-autoscaler
   tasks:
     - name: Validate roles/cert-manager/tasks/install_with_helm.yml
       ansible.builtin.import_tasks: ../roles/cert-manager/tasks/install_with_helm.yml
