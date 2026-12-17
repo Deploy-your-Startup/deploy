@@ -1,0 +1,33 @@
+---
+- name: Check that container usage metrics are available
+  kubernetes.core.k8s_info:
+    api_version: apiregistration.k8s.io/v1
+    kind: APIService
+    name: v1beta1.metrics.k8s.io
+  register: vertical_pod_autoscaler_metrics
+
+- name: Require metrics-server
+  ansible.builtin.assert:
+    that: vertical_pod_autoscaler_metrics.resources | length > 0
+    fail_msg: >-
+      VPA recommendations need metrics-server, which k3s installs by default.
+      Remove it from the k3s `disable` setting first.
+
+- name: Apply the recommendation-only VPA chart
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'helmchart.yml.j2') }}"
+
+- name: Wait for the recommender
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    namespace: "{{ vertical_pod_autoscaler_namespace }}"
+    label_selectors:
+      - app.kubernetes.io/component=recommender
+  register: vertical_pod_autoscaler_recommender
+  until: >-
+    (vertical_pod_autoscaler_recommender.resources
+    | map(attribute='status.readyReplicas', default=0) | sum) > 0
+  retries: 30
+  delay: 10

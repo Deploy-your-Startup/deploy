@@ -541,6 +541,7 @@ Projects load shared roles from their pinned `.shared-roles` checkout:
 | --- | --- |
 | `postgres` | Local database; configure database credentials and storage placement in project group_vars. |
 | `cert-manager` | TLS certificates; configure the ACME solver and operator contact. |
+| [`vertical-pod-autoscaler`](roles/vertical-pod-autoscaler/README.md) | Optional usage-based resource recommendations, enabled by the cluster owner; never changes pods. |
 | [`keycloak`](roles/keycloak/README.md) | Cluster-owner-managed authentication with separate storage, explicit upgrades and backups. |
 | [`keycloak-client`](roles/keycloak-client/README.md) | Per-startup realms and confidential clients, optional passkeys and session policy. |
 | [`oauth2-proxy`](roles/oauth2-proxy/README.md) | OIDC reverse proxy; set `base_domain`, `auth_domain`, `auth_audience`, and Vault values `oauth2_proxy_client_id`, `oauth2_proxy_client_secret`, `oauth2_proxy_cookie_secret`. Guard the project's role import/include with `oauth2_proxy_enabled \| default(false)`. |
@@ -676,6 +677,21 @@ available; back up each startup separately before cluster maintenance.
 
 The guards that keep routine runs from damaging servers, data or DNS are listed
 in [operational safeguards](docs/operational-safeguards.md).
+
+## Container resources
+
+Every deployment ends with a resource report. It warns about containers that
+
+- set no memory limit and silently get the shared-cluster default
+  (`startup_container_default_memory_limit`, 1 GiB),
+- were `OOMKilled`, or
+- cannot start because the namespace quota (`startup_namespace_quota`) is used up.
+
+The report never fails a deployment. It shows the state right after applying the
+manifests; a later memory kill appears in the next report. For usage-based
+suggestions, enable the optional
+[Vertical Pod Autoscaler role](roles/vertical-pod-autoscaler/README.md). It only
+recommends values and never restarts or changes pods.
 
 ## Ubuntu LTS release upgrades
 
