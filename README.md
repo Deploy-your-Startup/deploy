@@ -531,7 +531,7 @@ your-project/
 
 ## Shared infrastructure roles
 
-New k3s installations default to `v1.36.8+k3s1`, including the native
+New k3s installations default to `v1.37.4+k3s1`, including the native
 containerd AppArmor fix for Ubuntu 26.04 PostgreSQL startup. Existing nodes are
 upgraded only on request. The exact previously installed static hotfix has an
 explicit, reboot-verified migration; custom profiles are preserved. See

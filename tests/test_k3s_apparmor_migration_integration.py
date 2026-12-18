@@ -67,17 +67,17 @@ else:
     if args == ['--version']:
         if (root / 'no-k3s').exists():
             sys.exit(0)
-        version = (root / 'installed-version').read_text().strip() if (root / 'installed-version').exists() else 'v1.36.8+k3s1'
+        version = (root / 'installed-version').read_text().strip() if (root / 'installed-version').exists() else 'v1.37.4+k3s1'
         print('k3s version ' + version + ' (test)')
     elif args == ['ctr', 'version']:
-        version = 'v2.3.7-k3s1.36' if (root / 'old-runtime').exists() else 'v2.3.8-k3s1.36'
+        version = 'v2.3.7-k3s1.36' if (root / 'old-runtime').exists() else 'v2.3.8-k3s1'
         print('Client:\n  Version:  ' + version + '\n\nServer:\n  Version:  ' + version + '\n  Revision: test')
     elif 'etcd-snapshot' in args:
         event('snapshot')
     elif args[:3] == ['kubectl', 'get', 'nodes']:
         print('node-a\nnode-b')
     elif args[:3] == ['kubectl', 'get', 'node']:
-        print('v1.36.8+k3s1 True')
+        print('v1.37.4+k3s1 True')
     elif args[:2] == ['kubectl', 'drain']:
         event('drain')
     elif args[:2] == ['kubectl', 'uncordon']:

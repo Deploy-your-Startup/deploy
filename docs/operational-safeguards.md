@@ -21,19 +21,20 @@ behaviour, not version numbers.
 
 ## Ubuntu 26.04 containerd AppArmor compatibility
 
-The stable [k3s v1.36.8+k3s1](https://github.com/k3s-io/k3s/releases/tag/v1.36.8%2Bk3s1)
-release embeds [containerd v2.3.8-k3s1.36](https://github.com/k3s-io/k3s/blob/v1.36.8%2Bk3s1/go.mod),
-whose [AppArmor source](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1.36/contrib/apparmor/template.go)
+The stable [k3s v1.37.4+k3s1](https://github.com/k3s-io/k3s/releases/tag/v1.37.4%2Bk3s1)
+release embeds [containerd v2.3.8-k3s1](https://github.com/k3s-io/k3s/blob/v1.37.4%2Bk3s1/go.mod),
+whose [AppArmor source](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1/contrib/apparmor/template.go)
 contains the exact `signal` and `ptrace` permissions for
 `cri-containerd.apparmor.d//&unconfined` from
 [the 2.3 backport](https://github.com/containerd/containerd/pull/14590).
-[k3s v1.37.4+k3s1](https://github.com/k3s-io/k3s/releases/tag/v1.37.4%2Bk3s1)
-with [containerd v2.3.8-k3s1](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1/contrib/apparmor/template.go)
-is also source-verified. The default stays on the 1.36 minor line. A new default
+[k3s v1.36.8+k3s1](https://github.com/k3s-io/k3s/releases/tag/v1.36.8%2Bk3s1)
+with [containerd v2.3.8-k3s1.36](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1.36/contrib/apparmor/template.go)
+is also source-verified for nodes staying on the 1.36 minor line; pass it
+explicitly with `--k3s-version`. The default is the 1.37 minor line. A new default
 never upgrades an installed node implicitly; existing project overrides remain
 unchanged. A fresh Ubuntu 26.04 installation refuses an old explicit project
 override instead of installing an unfixed runtime. Upgrade consecutive
-Kubernetes minors only.
+Kubernetes minors only: nodes older than 1.36 need an explicit 1.36 step first.
 
 This release no longer installs the temporary static profile or imports the
 `containerd-apparmor` role. Before an Ubuntu 26.04 OS upgrade, fleet preflight
@@ -53,7 +54,7 @@ run from the cluster owner's project, only with approval to reboot its nodes:
 ```sh
 STARTUP_K3S_APPARMOR_MIGRATE=1 startup ansible k3s-upgrade \
   --working-directory deployment --environment production \
-  --k3s-version v1.36.8+k3s1
+  --k3s-version v1.37.4+k3s1
 ```
 
 The controller environment switch is necessary because shared playbooks do not
@@ -72,7 +73,7 @@ replacement custom file. No AppArmor or sysctl hardening setting is disabled.
 The ordered path snapshots/drains as usual, installs the fixed k3s release,
 checks the **running containerd server**, rechecks file identity, records the
 boot ID and removes only that exact file. It then reboots the node before
-uncordoning. A [plain daemon restart cannot replace an already loaded name](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1.36/contrib/apparmor/apparmor.go),
+uncordoning. A [plain daemon restart cannot replace an already loaded name](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1/contrib/apparmor/apparmor.go),
 and unloading an in-use profile could unconfine surviving tasks; the reboot
 avoids both. Fixed containerd generates the native policy at pod creation.
 The disposable, node-pinned RuntimeDefault PostgreSQL probe runs its real gosu
@@ -92,9 +93,13 @@ all attached startups. The ephemeral probe does not establish application health
 
 Docker integration checks verify real Ansible execution, filesystem guards,
 interruption recovery and the real PostgreSQL probe script. Reboot, Kubernetes
-and kernel enforcement there are external boundary stand-ins. **Real Ubuntu
-26.04 VM qualification of the complete migration is still outstanding**; local
-checks and a prepared PR do not prove a production rollout.
+and kernel enforcement there are external boundary stand-ins. On real single-node
+Ubuntu 26.04 hosts (amd64 and arm64), the equivalent manual sequence was checked:
+upgrade to v1.37.4+k3s1, removal of the exact hotfix file, then a reboot. With
+forced stacking still `1`, the native profile was enforcing and application
+PostgreSQL 15 and 18 started and completed `CHECKPOINT` without AppArmor denials.
+**Real Ubuntu 26.04 VM qualification of the automated migration itself is still
+outstanding**; these checks do not prove another production rollout.
 
 ## Servers
 

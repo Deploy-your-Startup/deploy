@@ -10,8 +10,9 @@ skips generating a profile whose name is already loaded in the kernel.
 
 ## Decision
 
-Pin new installations to the fixed release on the existing Kubernetes minor
-line. Stop distributing the temporary profile. Retire only the byte-identical
+Pin new installations to the fixed release on the stable Kubernetes 1.37 minor
+line; the fixed 1.36 release remains an accepted explicit target. Stop
+distributing the temporary profile. Retire only the byte-identical
 managed hotfix through an explicitly approved serial k3s upgrade, after checking
 the running fixed containerd server. Preserve custom profiles and symlinks.
 
