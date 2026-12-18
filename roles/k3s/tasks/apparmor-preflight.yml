@@ -1,0 +1,76 @@
+---
+- name: Inspect the persistent containerd policy without following symlinks
+  ansible.builtin.stat:
+    path: "{{ k3s_apparmor_root }}/etc/apparmor.d/cri-containerd.apparmor.d"
+    checksum_algorithm: sha256
+    follow: false
+  register: k3s_apparmor_policy
+
+- name: Inspect interrupted native policy migration
+  ansible.builtin.stat:
+    path: "{{ k3s_apparmor_root }}/var/lib/rancher/k3s/.startup-apparmor-migration"
+  register: k3s_apparmor_journal
+
+- name: Identify only the byte-identical managed hotfix
+  ansible.builtin.set_fact:
+    k3s_apparmor_managed: >-
+      {{ k3s_apparmor_policy.stat.isreg | default(false) and
+         k3s_apparmor_policy.stat.checksum | default('') ==
+         '4399de54951e362baa46b46bc513814250637cc20f782eafdb3d768330ddb19e' }}
+
+- name: Identify an explicitly requested policy migration
+  ansible.builtin.set_fact:
+    k3s_apparmor_pending: >-
+      {{ (k3s_apparmor_managed or k3s_apparmor_journal.stat.exists) and
+         k3s_upgrade | bool and k3s_apparmor_migrate | bool }}
+
+- name: Require explicit migration approval during a hotfix node upgrade
+  ansible.builtin.assert:
+    that:
+      - k3s_apparmor_migrate | bool
+    fail_msg: >-
+      The managed AppArmor hotfix is still present or its migration is unfinished.
+      After backups and maintenance approval, rerun k3s-upgrade with
+      STARTUP_K3S_APPARMOR_MIGRATE=1 in the controller environment. This includes a node reboot and an ephemeral
+      PostgreSQL query. Ordinary infrastructure runs never perform this migration.
+  when:
+    - k3s_upgrade | bool
+    - k3s_apparmor_managed or k3s_apparmor_journal.stat.exists
+
+- name: Allow migration only to source-verified stable targets
+  ansible.builtin.assert:
+    that:
+      - k3s_version in ['v1.36.8+k3s1', 'v1.37.4+k3s1']
+      - not k3s_apparmor_policy.stat.exists or k3s_apparmor_managed
+    fail_msg: >-
+      Native AppArmor migration requires a reviewed fixed k3s target and the
+      original managed profile (or an already removed profile on resume).
+      Custom profiles and symlinks are always preserved.
+  when: k3s_apparmor_pending
+
+- name: Report an administrator-owned policy
+  ansible.builtin.debug:
+    msg: >-
+      Preserving the custom containerd AppArmor profile. The native fix does not
+      override a preloaded policy; review its exact stacked signal/ptrace rules
+      and reload it through your own policy management before Ubuntu 26.04 use.
+  when: k3s_apparmor_policy.stat.exists and not k3s_apparmor_managed
+
+- name: Identify the distribution for a new k3s installation
+  ansible.builtin.setup:
+    gather_subset: ["!all", "!min", distribution]
+    filter: ansible_distribution*
+  when: not k3s_is_installed
+
+- name: Refuse an unfixed explicit pin on a new Ubuntu 26.04 installation
+  ansible.builtin.assert:
+    that:
+      - k3s_version in ['v1.36.8+k3s1', 'v1.37.4+k3s1']
+    fail_msg: >-
+      New Ubuntu 26.04 installations require a source-verified k3s AppArmor fix.
+      Remove the old project override or select a reviewed fixed release;
+      the temporary static profile is no longer installed.
+  when:
+    - not k3s_is_installed
+    - ansible_facts.distribution | default('') == 'Ubuntu'
+    - ansible_facts.distribution_version | default('0') is version('26.04', '>=')
