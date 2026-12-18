@@ -6,6 +6,8 @@ dependencies = [
   "ansible==14.4.0",
   # Runtime requirement of the hetzner.hcloud collection; same pin as the CLI.
   "hcloud==2.25.1",
+  # Same client as roles/python installs; the K3s tests run the real modules.
+  "kubernetes==36.0.3",
   "playwright==1.63.0",
   "pytest==9.1.1",
   "pytest-xdist==3.8.0",

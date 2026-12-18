@@ -59,12 +59,12 @@ def cluster_boundary(tmp_path):
         "TEST_KUBERNETES_STATE": str(state),
         "ANSIBLE_PYTHON_INTERPRETER": str(Path(os.sys.executable)),
     }
-    def deploy(name, *, managed=False, identity="a" * 32):
+    def deploy(name, *, managed=False, identity="a" * 32, **extra):
         variables = {
             "project_name": name, "k8s_namespace": name,
             "startup_cluster_id": identity, "startup_cluster_owner": "sample/owner",
             "startup_project_owner": "sample/" + name,
-            "startup_cluster_managed": managed, "startup_namespace_policy": True,
+            "startup_cluster_managed": managed, "startup_namespace_policy": True, **extra,
         }
         return subprocess.run(
             ["ansible-playbook", "-i", "localhost,", str(playbook), "--extra-vars", json.dumps(variables)],
@@ -127,3 +127,15 @@ def test_foreign_namespace_is_not_adopted(cluster_boundary):
     assert result.returncode != 0
     assert "namespace already exists" in result.stdout
     assert state.read_bytes() == snapshot
+
+
+def test_attached_startup_cannot_install_the_shared_autoscaler(cluster_boundary):
+    # GIVEN an owner's cluster without the Vertical Pod Autoscaler.
+    deploy, state = cluster_boundary
+    assert deploy("owner", managed=True).returncode == 0
+    # WHEN an attached startup enables it.
+    result = deploy("second", vertical_pod_autoscaler_enabled=True)
+    # THEN the deploy names the owner and installs nothing cluster-wide.
+    assert result.returncode != 0
+    assert "Set vertical_pod_autoscaler_enabled in the cluster owner's project" in " ".join(result.stdout.split())
+    assert not [key for key in json.loads(state.read_text()) if key.startswith("HelmChart/")]

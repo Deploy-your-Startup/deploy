@@ -1,0 +1,3 @@
+---
+- name: Report container resource problems
+  ansible.builtin.include_tasks: resource-report.yml

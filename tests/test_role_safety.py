@@ -1,5 +1,6 @@
 """Exercise role guards with Ansible's expression engine and rendered manifests."""
 import base64
+import json
 import os
 from pathlib import Path
 
@@ -198,6 +199,21 @@ def test_kpis_project_overrides_reach_manifests_and_public_api():
     assert templar(variables).template(trust_as_template(website['id'])) == variables['kpis_website_id']
 
 
+def test_oauth2_proxy_renders_browser_only_with_exact_realm_issuer():
+    issuer = 'https://auth.example.com/realms/startup'
+    variables = oauth2_proxy_variables(
+        oauth2_proxy_oidc_issuer_url=issuer,
+        oauth2_proxy_bearer_enabled=False,
+    )
+    del variables['auth_domain'], variables['auth_audience']
+    assert oauth2_proxy_guard_allows(variables)
+    deployment = yaml.safe_load(render('roles/oauth2-proxy/templates/deployment.yml', variables))
+    args = deployment['spec']['template']['spec']['containers'][0]['args']
+    assert f'--oidc-issuer-url={issuer}' in args
+    assert '--pass-authorization-header=true' in args
+    assert not any(arg.startswith(('--skip-jwt-bearer-tokens', '--extra-jwt-issuers')) for arg in args)
+
+
 @pytest.mark.parametrize('overrides', [
     {'kpis_website_id': 'not-a-uuid'}, {'kpis_website_id': ''},
     {'kpis_access_mode': 'automatic'},
@@ -272,7 +288,8 @@ def oauth2_proxy_variables(**overrides):
 
 
 def oauth2_proxy_guard_allows(variables):
-    guard = load('roles/oauth2-proxy/tasks/main.yml')[0]['ansible.builtin.assert']
+    guard = next(task['ansible.builtin.assert'] for task in
+                 load('roles/oauth2-proxy/tasks/main.yml') if 'ansible.builtin.assert' in task)
     return all(templar(variables).evaluate_expression(trust_as_template(expression))
                for expression in guard['that'])
 
@@ -330,9 +347,14 @@ def test_oauth2_proxy_safety_assert_rejects_unsafe_configuration(overrides):
     # THEN it rejects the configuration before any Kubernetes resource is applied.
     assert not oauth2_proxy_guard_allows(variables)
     tasks = load('roles/oauth2-proxy/tasks/main.yml')
-    assert 'ansible.builtin.assert' in tasks[0]
-    assert tasks[1]['no_log'] is True
-    assert tasks[1]['diff'] is False
+    guard_index = next(i for i, task in enumerate(tasks) if 'ansible.builtin.assert' in task)
+    mutations = [(i, task) for i, task in enumerate(tasks)
+                 if task.get('kubernetes.core.k8s', {}).get('state') == 'present']
+    assert mutations and all(guard_index < i for i, _ in mutations)
+    secret_task = next(task for _, task in mutations
+                       if 'secret.yml' in task['kubernetes.core.k8s'].get('definition', ''))
+    assert secret_task['no_log'] is True
+    assert secret_task['diff'] is False
 
 
 @pytest.mark.parametrize('length', [16, 24, 32])
@@ -407,6 +429,56 @@ def test_k3s_token_never_enters_install_command_or_task_output():
         assert "K3S_TOKEN" not in task["ansible.builtin.shell"]
         assert task["environment"]["K3S_TOKEN"]
         assert task["no_log"] is True
+
+
+def render_k3s_encryption_config(first_server_status=None):
+    tasks = load("roles/k3s/tasks/install-secret-encryption.yml")
+    setting = next(task["ansible.builtin.set_fact"] for task in tasks if "ansible.builtin.set_fact" in task)
+    guard = next(task["ansible.builtin.assert"] for task in tasks if "ansible.builtin.assert" in task)
+    copy = next(task["ansible.builtin.copy"] for task in tasks if "ansible.builtin.copy" in task)
+    variables = {"is_first_master": first_server_status is None}
+    if first_server_status is not None:
+        variables["k3s_first_server_encryption"] = {"stdout": json.dumps(first_server_status)}
+
+    variables["k3s_install_encryption"] = templar(variables).template(
+        trust_as_template(setting["k3s_install_encryption"])
+    )
+    engine = templar(variables)
+    if first_server_status is not None:
+        allowed = all(engine.evaluate_expression(trust_as_template(expression)) for expression in guard["that"])
+        if not allowed:
+            return None
+    return engine.template(trust_as_template(copy["content"]))
+
+
+@pytest.mark.parametrize(("first_server_status", "expected_config"), [
+    (None, {"secrets-encryption": True, "secrets-encryption-provider": "secretbox"}),
+    ({"activekey": "", "stage": ""}, {"secrets-encryption": False}),
+    ({"enable": True, "activekey": "AES-CBC key", "stage": "start", "hashmatch": True},
+     {"secrets-encryption": True}),
+    ({"enable": True, "activekey": "XSalsa20-POLY1305 key", "stage": "reencrypt_finished", "hashmatch": True},
+     {"secrets-encryption": True, "secrets-encryption-provider": "secretbox"}),
+    ({"enable": False, "activekey": "", "stage": "start", "hashmatch": True}, None),
+    ({"enable": True, "activekey": "AES-CBC key", "stage": "start", "hashmatch": False}, None),
+    ({"enable": True, "activekey": "AES-CBC key", "stage": "reencrypt_active", "hashmatch": True}, None),
+])
+def test_k3s_installer_matches_cluster_secret_encryption(first_server_status, expected_config):
+    # GIVEN a new cluster or the first server's status response for a join,
+    # WHEN Ansible applies the actual settings and join guard,
+    config = render_k3s_encryption_config(first_server_status)
+    # THEN the persistent server configuration matches, or the join was refused.
+    assert (yaml.safe_load(config) if config is not None else None) == expected_config
+
+
+def test_k3s_encryption_drop_in_is_only_configured_on_server_install():
+    tasks = load("roles/k3s/tasks/main.yml")
+    installations = ("Install first master (cluster-init)", "Join master")
+    for installation in installations:
+        install_index = next(index for index, task in enumerate(tasks) if task["name"] == installation)
+        configuration, install = tasks[install_index - 1:install_index + 1]
+        assert configuration["ansible.builtin.import_tasks"] == "install-secret-encryption.yml"
+        assert configuration["when"] == install["when"]
+        assert "not k3s_is_installed" in configuration["when"]
 
 
 def test_secret_manifests_are_censored_even_with_diff():

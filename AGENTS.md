@@ -23,6 +23,11 @@ Follow [Testing policy and completion evidence](docs/testing-policy.md) and
 `.python-version`. `./make.sh lint` only checks; this repository has no
 formatter. There are no Git hooks.
 
+Changes to expected agent behavior through skills, AGENTS.md, prompts or agent
+workflows need a [behavioral evaluation](docs/testing-policy.md#coding-agent-behavior)
+([ADR 0003](https://github.com/Deploy-your-Startup/cli/blob/main/docs/adr/0003-behavioral-agent-evaluations.md),
+[examples](https://github.com/Deploy-your-Startup/cli/blob/main/evals/README.md)).
+
 ## Pitfalls
 
 - Shared playbooks run from `.shared-roles/` and cannot see project
@@ -51,3 +56,10 @@ commit credentials. Ask before destructive or costly operations. Application
 template updates (`startup template update`) and shared deployment updates
 (`startup update`) stay separate; preserve application customizations and
 `deployment/group_vars`.
+
+## Shared authentication
+
+Keycloak is optional and managed by the cluster owner's project. Attached
+startups reuse it without installing or upgrading it; preserve its namespace,
+storage and credentials. Read [the authentication decision](docs/adr/0010-owner-managed-shared-keycloak.md)
+and the [role guide](roles/keycloak/README.md) before changing this lifecycle.

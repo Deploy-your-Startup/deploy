@@ -1,0 +1,42 @@
+{% set report = namespace(problems=0, unread=[]) %}
+{% for result in project_namespace_workloads.results %}
+{% if result.resources is not defined %}
+{% set report.unread = report.unread + [result.item.kind] %}
+{% endif %}
+{% for object in result.resources | default([]) %}
+{% set kind = result.item.kind %}
+{% set name = kind ~ '/' ~ object.metadata.name %}
+{% if kind == 'Pod' %}
+{% set status = object.status | default({}) %}
+{% for container in (status.initContainerStatuses | default([], true)) + (status.containerStatuses | default([], true)) %}
+{% set current = (container.state | default({})).terminated | default({}) %}
+{% set previous = (container.lastState | default({})).terminated | default({}) %}
+{% if 'OOMKilled' in [current.reason | default(''), previous.reason | default('')] %}
+{% set report.problems = report.problems + 1 %}
+WARNING: {{ name }} container {{ container.name }} was OOMKilled (restarts: {{ container.restartCount | default(0) }}). Its memory limit or the server's memory is too small. Measure the usage and ask the owner for a new value.
+{% endif %}
+{% endfor %}
+{% else %}
+{% set template = object.spec.jobTemplate.spec.template if kind == 'CronJob' else object.spec.template %}
+{% if startup_namespace_policy | bool %}
+{% for container in (template.spec.initContainers | default([], true)) + template.spec.containers %}
+{% if 'memory' not in ((container.resources | default({}, true)).limits | default({}, true)) %}
+{% set report.problems = report.problems + 1 %}
+WARNING: {{ name }} container {{ container.name }} sets no memory limit and silently gets the shared-cluster default of {{ startup_container_default_memory_limit }}. Set an explicit value confirmed by the owner.
+{% endif %}
+{% endfor %}
+{% endif %}
+{% for condition in (object.status | default({})).conditions | default([], true) %}
+{% if condition.type == 'ReplicaFailure' and condition.status == 'True' %}
+{% set report.problems = report.problems + 1 %}
+WARNING: {{ name }} cannot start all pods: {{ condition.message | default('unknown reason') | replace('\n', ' ') }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% if report.unread %}
+Resource settings could not be checked for: {{ report.unread | join(', ') }}.
+{% elif report.problems == 0 %}
+No container resource problems found.
+{% endif %}

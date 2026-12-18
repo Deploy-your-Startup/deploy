@@ -1,0 +1,22 @@
+---
+# A report must never turn a successful deployment into a failed one: lookups
+# tolerate errors and say so in the report instead.
+- name: Read the workloads of this project
+  kubernetes.core.k8s_info:
+    api_version: "{{ item.api_version }}"
+    kind: "{{ item.kind }}"
+    namespace: "{{ k8s_namespace | default('default') }}"
+  loop:
+    - {api_version: apps/v1, kind: Deployment}
+    - {api_version: apps/v1, kind: StatefulSet}
+    - {api_version: apps/v1, kind: DaemonSet}
+    - {api_version: batch/v1, kind: CronJob}
+    - {api_version: v1, kind: Pod}
+  loop_control:
+    label: "{{ item.kind }}"
+  register: project_namespace_workloads
+  failed_when: false
+
+- name: Report containers that need a resource decision
+  ansible.builtin.debug:
+    msg: "{{ lookup('template', 'resource-report.j2').splitlines() | select | list }}"

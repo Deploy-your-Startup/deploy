@@ -19,6 +19,57 @@ application, follow the [CLI quickstart](https://github.com/Deploy-your-Startup/
 Contributor conventions live in [AGENTS.md](AGENTS.md); lasting design
 decisions are recorded in [docs/adr](docs/adr/README.md).
 
+## Shared Keycloak authentication
+
+Projects may opt into a shared Keycloak installation managed by the cluster
+owner. Each startup gets its own realm and confidential client by default;
+application deployment reuses the server and never upgrades it implicitly.
+Authentication uses separate persistent storage and retained credentials.
+
+The [Keycloak role](roles/keycloak/README.md) covers installation, explicit
+owner updates, TLS, diagnostics, backup and recovery. The
+[client role](roles/keycloak-client/README.md) configures realms, PKCE clients,
+optional passkeys and declared session policies. The
+[OAuth2 Proxy role](roles/oauth2-proxy/README.md#keycloak) consumes the generated
+client credentials without changing the existing Auth0 defaults.
+
+Adoption requires a release and a reviewed project deployment pin, followed by
+explicit project configuration; merging these roles enables no production
+service automatically. See [role distribution](docs/role-distribution.md) and
+[the authentication decision](docs/adr/0010-owner-managed-shared-keycloak.md).
+
+## Hetzner Inference for a backend
+
+A backend can use its own Inference Token and monthly spending cap. From the
+application repository, run the following with a version of the
+[Startup CLI](https://github.com/Deploy-your-Startup/cli) that includes
+`startup hetzner inference setup`. Pass `--dry-run` to preview the setup.
+
+```bash
+startup hetzner inference setup --environment production \
+  --name sample-app-production --cost-cap 1.00
+```
+
+The CLI uses the read/write Hetzner Cloud credential for that environment,
+then stores the new Inference Token in `deployment/group_vars/production.yml`
+as the encrypted field `backend_hetzner_inference_token`. The amount is
+EUR per calendar month before VAT. Use a distinct token name for each
+application and environment. Requests Hetzner has already accepted can
+take total usage above the cap.
+[Hetzner limits](https://docs.hetzner.com/ai/inference-api/api-usage/limits/)
+
+Add the field to the existing backend Secret template and keep the backend's
+existing Secret reference. For example, with a Secret using `data`:
+
+```yaml
+data:
+  HETZNER_INFERENCE_TOKEN: "{{ backend_hetzner_inference_token | b64encode }}"
+```
+
+Configure the backend to use `https://inference.hetzner.com/v1` and a model
+from the Hetzner catalog. The backend authenticates with the Inference Token.
+[API compatibility](https://docs.hetzner.com/ai/inference-api/api-usage/compatibility/)
+
 ## Available Workflows
 
 ### Generic Service Build and Deploy
@@ -84,9 +135,23 @@ For an application with several services, supply `service: app` (the workflow's
 concurrency/artifact prefix) and `services` as a JSON array, for example
 `[{"service":"backend"},{"service":"frontend","run_tests":false,"require_coverage":false}]`.
 Each entry inherits the common inputs and may override its test, lint, coverage,
-platform and additional-context settings. All services build in parallel; one
+platform and additional-context settings. Selected services build in parallel. One
 browser suite gates publication of all of them. This avoids rebuilding and
 rerunning the same browser suite separately for frontend and backend changes.
+
+For independent service directories, a PR that changes only one directory checks
+only that service. Pushes also require a successful deployment of the exact
+parent on the same branch and workflow at the same shared revision. A missing
+baseline, shared files, additional build contexts or manual runs select every
+service. Set `reuse_pr_build: false` for coupled services that must always run
+together. The selected matrix is part of the PR evidence. The browser gate and
+project preflight still cover the application.
+
+Infrastructure readiness runs in the existing verification gate before the
+deployment lock. A configured health check runs in the publish job for one
+service or after all deployments for multiple services. An empty `health_url`
+starts no health runner and leaves live health unverified.
+
 
 Run all tests locally. `run_e2e: false` skips the additional CI browser
 run; `run_e2e: true` enables it. Dependabot PRs always run E2E in CI. See the [testing decision](docs/adr/0005-local-or-ci-e2e.md).
@@ -95,8 +160,9 @@ The E2E directory supplies two small files:
 
 - `Dockerfile`, built with the **repository root** as its context. It contains
   the project's test tools and application dependencies, separate from the
-  production image. Each shard builds its image directly from the shared Docker
-  layer cache, avoiding a separate image-upload/download stage before tests.
+  production image. Each shard builds into its runner's Docker daemon.
+  The job summary includes the build time, and the workflow retains test reports
+  and failure diagnostics.
 - `compose.yml`, with a `test` service using `${E2E_IMAGE}` and the local
   dependencies it needs. Do not publish fixed host ports or use external/shared
   volumes. Each shard receives its own Compose project and database.
@@ -480,6 +546,9 @@ Projects load shared roles from their pinned `.shared-roles` checkout:
 | --- | --- |
 | `postgres` | Local database; configure database credentials and storage placement in project group_vars. |
 | `cert-manager` | TLS certificates; configure the ACME solver and operator contact. |
+| [`vertical-pod-autoscaler`](roles/vertical-pod-autoscaler/README.md) | Optional usage-based resource recommendations, enabled by the cluster owner; never changes pods. |
+| [`keycloak`](roles/keycloak/README.md) | Cluster-owner-managed authentication with separate storage, explicit upgrades and backups. |
+| [`keycloak-client`](roles/keycloak-client/README.md) | Per-startup realms and confidential clients, optional passkeys and session policy. |
 | [`oauth2-proxy`](roles/oauth2-proxy/README.md) | OIDC reverse proxy; set `base_domain`, `auth_domain`, `auth_audience`, and Vault values `oauth2_proxy_client_id`, `oauth2_proxy_client_secret`, `oauth2_proxy_cookie_secret`. Guard the project's role import/include with `oauth2_proxy_enabled \| default(false)`. |
 | [`kpis`](roles/kpis/README.md) | Self-hosted, cookieless KPI tracking (Umami); set `base_domain`, `project_name`, `kpis_website_id`, and Vault values `kpis_db_password`, `kpis_app_secret`, `kpis_admin_password`. Guard the project's role import/include with `kpis_enabled \| default(false)`. |
 
@@ -613,6 +682,21 @@ available; back up each startup separately before cluster maintenance.
 
 The guards that keep routine runs from damaging servers, data or DNS are listed
 in [operational safeguards](docs/operational-safeguards.md).
+
+## Container resources
+
+Every deployment ends with a resource report. It warns about containers that
+
+- set no memory limit and silently get the shared-cluster default
+  (`startup_container_default_memory_limit`, 1 GiB),
+- were `OOMKilled`, or
+- cannot start because the namespace quota (`startup_namespace_quota`) is used up.
+
+The report never fails a deployment. It shows the state right after applying the
+manifests; a later memory kill appears in the next report. For usage-based
+suggestions, enable the optional
+[Vertical Pod Autoscaler role](roles/vertical-pod-autoscaler/README.md). It only
+recommends values and never restarts or changes pods.
 
 ## Ubuntu LTS release upgrades
 

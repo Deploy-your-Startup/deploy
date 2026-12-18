@@ -61,6 +61,11 @@ artifact disappears, changes or fails verification **after** selection, the job
 fails before registry login/publication; rerun manually for fresh checks. No
 failed, cancelled or unexpectedly skipped fresh checks authorize deployment.
 
+The publish job pushes the run tag and `latest` from the same OCI archive and
+never reads a tag back from the registry, which may not serve a just-pushed
+manifest yet. Fresh image artifacts are named per run attempt, so a failed
+deploy needs **Re-run all jobs**; **Re-run failed jobs** finds no artifact.
+
 Images and checks must depend on tracked source and the declared workflow
 inputs. Branch-name/commit-derived build behavior, mutable external build
 contexts and fresh upstream dependency resolution are not represented by a Git
@@ -73,6 +78,8 @@ workflow revision, which invalidates earlier evidence.
 
 Reuse saves repeated builds and test setup, but adds artifact storage and image
 transfer, with one-day retention. The prepare/gate/publish jobs still execute.
+The push run's preparation summary shows whether it reused a PR run or why
+it ran full checks. GitHub and Git errors appear as fixed categories.
 Measure representative rounded job minutes and storage before claiming savings.
 Superseded PR runs are cancelled per workflow/ref/environment/service. Running
 production workflows are not interrupted by a newer push.
