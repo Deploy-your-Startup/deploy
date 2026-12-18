@@ -75,7 +75,10 @@ elif name == 'systemctl':
     event('service')
     print('active')
 elif name == 'k3s':
-    if 'get' in args:
+    if args == ['ctr', 'version']:
+        version = 'v2.3.7-k3s1.36' if (shared / 'old-runtime').exists() else 'v2.3.8-k3s1.36'
+        print('Server:\\n  Version:  ' + version)
+    elif 'get' in args:
         print(json.dumps({'items': [{'metadata': {'name': n}, 'spec': {}, 'status': {'conditions': [{'type': 'Ready', 'status': 'True'}]}} for n in ['node-a', 'node-b']]}))
     elif 'drain' in args or 'uncordon' in args:
         event(args[1], args[2])
@@ -151,11 +154,6 @@ def https_health(tmp_path):
 @pytest.fixture
 def cluster(image, tmp_path, https_health):
     containers = {}
-    # Reboots/upgrades are simulated here; this container has no Ubuntu kernel
-    # policy interface. The dedicated AppArmor node tests cover that boundary.
-    kernel = tmp_path / 'kernel-boundary/sys/module/apparmor/parameters/enabled'
-    kernel.parent.mkdir(parents=True)
-    kernel.write_text('N\n')
     try:
         for node in ["node-a", "node-b"]:
             identifier = docker(
@@ -186,7 +184,6 @@ def cluster(image, tmp_path, https_health):
         (tmp_path / "vars.json").write_text(
             json.dumps(
                 {
-                    "containerd_apparmor_root": "/test/kernel-boundary",
                     "os_upgrade_environment": "production",
                     "os_upgrade_target": "26.04",
                     "os_upgrade_execute": True,
@@ -308,17 +305,27 @@ def test_failed_health_stops_fleet_and_rerun_resumes_verification(cluster):
     assert events(cluster).count(["upgrade", "node-b"]) == 1
 
 
-def test_incompatible_containerd_stops_before_any_os_upgrade(cluster):
-    # GIVEN AppArmor will be active on the target kernel but the installed
-    # runtime is unsupported, WHEN the real fleet preflight executes, THEN
-    # neither node is drained or upgraded, and no persistent policy is written.
+def test_old_containerd_blocks_entire_fleet_before_ubuntu_upgrade(cluster):
+    # GIVEN the target Ubuntu kernel forces stacking but the runtime lacks its
+    # native fix, WHEN preflight runs, THEN no node is drained or upgraded.
     root, _ = cluster
-    (root / 'kernel-boundary/sys/module/apparmor/parameters/enabled').write_text('Y\n')
-    profiles = root / 'kernel-boundary/sys/kernel/security/apparmor/profiles'
-    profiles.parent.mkdir(parents=True)
-    profiles.write_text('')
+    (root / 'old-runtime').touch()
     result = run_upgrade(cluster)
-    assert result.returncode != 0 and 'reviewed containerd' in result.stdout
-    calls = events(cluster)
-    assert not any(call[0] in ['upgrade', 'drain', 'reboot'] for call in calls)
-    assert not (root / 'kernel-boundary/etc/apparmor.d/cri-containerd.apparmor.d').exists()
+    assert result.returncode != 0 and 'native AppArmor fix' in result.stdout
+    assert not any(action in ['upgrade', 'drain', 'reboot'] for action, _ in events(cluster))
+
+
+def test_managed_override_must_be_retired_before_os_upgrade(cluster):
+    # GIVEN fixed containerd but the old static override still on disk, WHEN
+    # the complete fleet preflight runs, THEN OS mutation waits for migration.
+    root, _ = cluster
+    policy = root / 'policy-root/etc/apparmor.d/cri-containerd.apparmor.d'
+    policy.parent.mkdir(parents=True)
+    policy.write_bytes((ROOT / 'tests/fixtures/apparmor/cri-containerd.apparmor.d').read_bytes())
+    variables = json.loads((root / 'vars.json').read_text())
+    variables['k3s_apparmor_root'] = '/test/policy-root'
+    (root / 'vars.json').write_text(json.dumps(variables))
+    result = run_upgrade(cluster)
+    assert result.returncode != 0 and 'native AppArmor migration' in result.stdout
+    assert policy.exists()
+    assert not any(action in ['upgrade', 'drain', 'reboot'] for action, _ in events(cluster))

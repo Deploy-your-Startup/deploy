@@ -1,0 +1,34 @@
+---
+- name: Read runtime before entering the forced-stacking Ubuntu release
+  ansible.builtin.command: k3s ctr version
+  register: k3s_apparmor_os_runtime
+  changed_when: false
+  check_mode: false
+
+- name: Require the reviewed native fix before Ubuntu 26.04 upgrade
+  ansible.builtin.assert:
+    that:
+      - "k3s_apparmor_os_runtime.stdout is search('(?ms)^Server:\\s*\\n\\s*Version:\\s+v2\\.3\\.8-k3s1(?:\\.36)?\\s*$')"
+    fail_msg: >-
+      Upgrade k3s to a reviewed native AppArmor fix before entering Ubuntu 26.04.
+      Complete any static-hotfix migration first; this release no longer installs
+      a temporary containerd policy. Custom profiles remain operator-managed.
+
+- name: Inspect static policy before the OS upgrade
+  ansible.builtin.stat:
+    path: "{{ k3s_apparmor_root | default('') }}/etc/apparmor.d/cri-containerd.apparmor.d"
+    checksum_algorithm: sha256
+    follow: false
+  register: k3s_apparmor_os_policy
+
+- name: Inspect unfinished native policy migration before the OS upgrade
+  ansible.builtin.stat:
+    path: "{{ k3s_apparmor_root | default('') }}/var/lib/rancher/k3s/.startup-apparmor-migration"
+  register: k3s_apparmor_os_journal
+
+- name: Require completed retirement of the managed override
+  ansible.builtin.assert:
+    that:
+      - k3s_apparmor_os_policy.stat.checksum | default('') != '4399de54951e362baa46b46bc513814250637cc20f782eafdb3d768330ddb19e'
+      - not k3s_apparmor_os_journal.stat.exists
+    fail_msg: Complete the explicitly approved k3s native AppArmor migration before the OS upgrade.

@@ -531,10 +531,11 @@ your-project/
 
 ## Shared infrastructure roles
 
-Ubuntu 26.04 installations and maintenance include a temporary exact-peer
-AppArmor backport for containerd, preventing PostgreSQL startup hangs without
-disabling AppArmor. Custom profiles are preserved and stop maintenance for
-review. See [compatibility and removal](docs/operational-safeguards.md#ubuntu-2604-containerd-apparmor-compatibility).
+New k3s installations default to `v1.36.8+k3s1`, including the native
+containerd AppArmor fix for Ubuntu 26.04 PostgreSQL startup. Existing nodes are
+upgraded only on request. The exact previously installed static hotfix has an
+explicit, reboot-verified migration; custom profiles are preserved. See
+[native policy migration](docs/operational-safeguards.md#ubuntu-2604-containerd-apparmor-compatibility).
 
 The [weekly dependency audit](docs/role-dependencies.md) compares role defaults
 and Ansible collections with stable upstream releases and maintains one review

@@ -1,10 +1,9 @@
 ---
-- name: Protect the containerd AppArmor policy before k3s starts or upgrades
-  ansible.builtin.import_role:
-    name: containerd-apparmor
-
 - name: "Gather network, role and version facts"
   ansible.builtin.import_tasks: facts.yml
+
+- name: Inspect legacy AppArmor policy before installation or upgrade
+  ansible.builtin.import_tasks: apparmor-preflight.yml
 
 # -----------------------------------------------------------------------------
 # STEP 4: First master - preflight + cluster init
@@ -144,7 +143,7 @@
 # is the playbook's job — see k3s-upgrade-playbook.yml.
 # -----------------------------------------------------------------------------
 - name: "Upgrade k3s"
-  when: k3s_needs_upgrade and (k3s_upgrade | bool)
+  when: (k3s_needs_upgrade or k3s_apparmor_pending) and (k3s_upgrade | bool) and not ansible_check_mode
   block:
     - name: "Read exec args from the running unit"
       ansible.builtin.shell: |
@@ -235,6 +234,11 @@
       no_log: true
       register: k3s_upgrade_install
       changed_when: true
+      when: k3s_needs_upgrade
+
+    - name: Migrate the known hotfix to the native runtime policy
+      ansible.builtin.import_tasks: apparmor-migrate.yml
+      when: k3s_apparmor_pending
 
     - name: "Wait for the API to come back"
       # Masters only. On a worker this port belongs to the master and says
@@ -256,6 +260,10 @@
       retries: "{{ (k3s_upgrade_ready_timeout | int / 10) | int }}"
       delay: 10
       changed_when: false
+
+    - name: Verify native AppArmor with PostgreSQL after the reboot
+      ansible.builtin.import_tasks: apparmor-verify.yml
+      when: k3s_apparmor_pending
 
     - name: "Uncordon node"
       ansible.builtin.shell: k3s kubectl uncordon {{ inventory_hostname }}

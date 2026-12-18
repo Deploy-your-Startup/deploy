@@ -1,0 +1,50 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: postgres
+  namespace: {{ k3s_apparmor_probe_namespace }}
+spec:
+  nodeName: {{ inventory_hostname }}
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: {{ k3s_upgrade_ready_timeout }}
+  tolerations:
+    - operator: Exists
+  securityContext:
+    appArmorProfile:
+      type: RuntimeDefault
+  containers:
+    - name: postgres
+      image: {{ k3s_apparmor_postgres_image | to_json }}
+      env:
+        - name: PGDATA
+          value: /check/pgdata
+        - name: POSTGRES_HOST_AUTH_METHOD
+          value: trust
+      command:
+        - /bin/bash
+        - -ec
+        - |
+          docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..120}; do
+            if pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            kill -0 "$server"
+            sleep 1
+          done
+          "$ready"
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c 'CHECKPOINT; SELECT 1;'
+          gosu postgres pg_ctl -D "$PGDATA" stop -m fast -t 60
+          wait "$server"
+          trap - EXIT
+      volumeMounts:
+        - name: data
+          mountPath: /check
+  volumes:
+    - name: data
+      emptyDir: {}

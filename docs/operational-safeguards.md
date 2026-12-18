@@ -21,47 +21,80 @@ behaviour, not version numbers.
 
 ## Ubuntu 26.04 containerd AppArmor compatibility
 
-The `containerd-apparmor` role temporarily backports
-[containerd PR 14487](https://github.com/containerd/containerd/pull/14487), also
-[backported to 2.3](https://github.com/containerd/containerd/pull/14590).
-Ubuntu forced profile stacking can prevent PostgreSQL processes from signalling
-each other and hang startup. The backport adds only the exact stacked peer's
-`signal` and `ptrace` rules to the containerd 2.3.4 default profile; AppArmor
-stays enforcing and the kernel hardening setting is not changed.
+The stable [k3s v1.36.8+k3s1](https://github.com/k3s-io/k3s/releases/tag/v1.36.8%2Bk3s1)
+release embeds [containerd v2.3.8-k3s1.36](https://github.com/k3s-io/k3s/blob/v1.36.8%2Bk3s1/go.mod),
+whose [AppArmor source](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1.36/contrib/apparmor/template.go)
+contains the exact `signal` and `ptrace` permissions for
+`cri-containerd.apparmor.d//&unconfined` from
+[the 2.3 backport](https://github.com/containerd/containerd/pull/14590).
+[k3s v1.37.4+k3s1](https://github.com/k3s-io/k3s/releases/tag/v1.37.4%2Bk3s1)
+with [containerd v2.3.8-k3s1](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1/contrib/apparmor/template.go)
+is also source-verified. The default stays on the 1.36 minor line. A new default
+never upgrades an installed node implicitly; existing project overrides remain
+unchanged. A fresh Ubuntu 26.04 installation refuses an old explicit project
+override instead of installing an unfixed runtime. Upgrade consecutive
+Kubernetes minors only.
 
-On Ubuntu 26.04 with AppArmor enabled it runs before k3s installation/upgrades
-and before `update-vms` changes packages. An OS upgrade to 26.04 also prepares
-the persistent policy while still on Ubuntu 24.04; read-only compatibility
-checks cover the entire node selection before the first node is upgraded. It
-validates the profile with
-the distribution parser, loads it without restarting workloads, and verifies
-that it is enforcing. Repeated runs reload it to recover from partial failures.
-The profile in `/etc/apparmor.d/` persists across reboots. It supports the
-reviewed default rootful k3s runtime with containerd 2.3.4, 2.3.6 or 2.3.7
-(their upstream profiles are identical). Fresh installations require a reviewed
-k3s target; unknown runtime versions or a disabled AppArmor boot service stop
-before profile changes. Custom daemon confinement, RootlessKit,
-missing distribution includes and custom persistent profiles stop maintenance
-without replacing that policy. Custom policies need an operator-reviewed merge
-of the upstream rules. Other distributions and explicitly disabled AppArmor are
-left alone.
+This release no longer installs the temporary static profile or imports the
+`containerd-apparmor` role. Before an Ubuntu 26.04 OS upgrade, fleet preflight
+requires the reviewed running containerd server on **every** selected node.
+Upgrade k3s and complete hotfix migration first. Keeping the old static policy
+would also mask newer upstream hardening.
 
-A release and `startup update` adoption are required before existing users can
-run these tasks. Refresh roles with `startup ansible setup_ansible`, then run
-an approved maintenance operation; editing a project's pin alone installs no
-host policy. Hosts already protected by the identical hotfix are adopted. A database process
-already stuck before the correction may need a separately coordinated restart;
-loading this policy does not restart workloads.
+### Retiring an existing hotfix
 
-Remove this role and its installation/maintenance imports after a qualified
-stable k3s release embeds the upstream fix. On upgraded nodes, remove only our
-byte-identical persistent profile as part of that migration; preserve custom
-profiles. Coordinate a k3s restart so the native profile is loaded, then verify
-PostgreSQL startup, a database query, node reboot and enforcement. Removing the
-repository files alone does not remove an already installed host profile.
-The disposable-node tests use the real Ubuntu parser and Ansible tasks, with
-kernel loading simulated; they do not establish forced-stacking enforcement on
-a real Ubuntu 26.04 VM.
+The migration belongs to the explicit, serial k3s upgrade, not package updates
+or normal infrastructure runs. First qualify it on a disposable Ubuntu 26.04
+VM, verify application/database/media and cluster-state backups, a provider
+recovery snapshot and a maintenance window covering every attached startup.
+A single-node cluster has downtime. After adopting the reviewed deploy release,
+run from the cluster owner's project, only with approval to reboot its nodes:
+
+```sh
+STARTUP_K3S_APPARMOR_MIGRATE=1 startup ansible k3s-upgrade \
+  --working-directory deployment --environment production \
+  --k3s-version v1.36.8+k3s1
+```
+
+The controller environment switch is necessary because shared playbooks do not
+load project `group_vars`. It is off by default. It authorizes the extra reboot
+and an ephemeral `postgres:18.6` check; it does not change application data.
+The runtime image must be available to each node. A custom PostgreSQL image can
+be supplied through `k3s_apparmor_postgres_image` in a reviewed custom playbook.
+
+Only the regular, non-symlink file `/etc/apparmor.d/cri-containerd.apparmor.d`
+with SHA256 `4399de54951e362baa46b46bc513814250637cc20f782eafdb3d768330ddb19e`
+is eligible. A different file is preserved and reported for the administrator
+to update through their own policy management. A custom profile is never
+assumed to contain the native fix. An interrupted migration also refuses a
+replacement custom file. No AppArmor or sysctl hardening setting is disabled.
+
+The ordered path snapshots/drains as usual, installs the fixed k3s release,
+checks the **running containerd server**, rechecks file identity, records the
+boot ID and removes only that exact file. It then reboots the node before
+uncordoning. A [plain daemon restart cannot replace an already loaded name](https://github.com/k3s-io/containerd/blob/v2.3.8-k3s1.36/contrib/apparmor/apparmor.go),
+and unloading an in-use profile could unconfine surviving tasks; the reboot
+avoids both. Fixed containerd generates the native policy at pod creation.
+The disposable, node-pinned RuntimeDefault PostgreSQL probe runs its real gosu
+entrypoint, `CHECKPOINT; SELECT 1;` and a clean fast shutdown. The role also
+requires the native profile to be enforcing and forced stacking to remain `1`,
+with the static file absent. The uniquely named check namespace and manifest
+are cleaned up; no application namespace or database is modified.
+
+`/var/lib/rancher/k3s/.startup-apparmor-migration` retains the original boot ID
+until verification succeeds. Rerunning the same approved command resumes an
+interruption after file removal and avoids repeating a completed reboot. A
+failed check stops before uncordoning/advancing the fleet. Inspect the failed
+node and journal before recovery; do not delete the marker to bypass a failure.
+Afterward run real application SQL, restart the application's PostgreSQL pod
+under its existing storage policy, and verify application readiness/HTTPS for
+all attached startups. The ephemeral probe does not establish application health.
+
+Docker integration checks verify real Ansible execution, filesystem guards,
+interruption recovery and the real PostgreSQL probe script. Reboot, Kubernetes
+and kernel enforcement there are external boundary stand-ins. **Real Ubuntu
+26.04 VM qualification of the complete migration is still outstanding**; local
+checks and a prepared PR do not prove a production rollout.
 
 ## Servers
 
