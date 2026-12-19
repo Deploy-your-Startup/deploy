@@ -1,3 +1,27 @@
 ---
 - name: Report container resource problems
   ansible.builtin.include_tasks: resource-report.yml
+
+- name: Require completed application rollouts
+  listen: Report container resource problems
+  kubernetes.core.k8s_info:
+    api_version: apps/v1
+    kind: Deployment
+    namespace: "{{ k8s_namespace | default('default') }}"
+    name: "{{ item }}"
+  loop: "{{ startup_rollout_services | intersect(ansible_role_names) | sort }}"
+  when:
+    - "'all' in ansible_run_tags or item in ansible_run_tags"
+    - item not in ansible_skip_tags
+  register: rollout
+  # The API response can include environment values.
+  no_log: true
+  retries: "{{ startup_rollout_retries }}"
+  delay: 5
+  until:
+    - rollout.resources | length == 1
+    - rollout.resources[0].spec.replicas > 0
+    - rollout.resources[0].status.observedGeneration | default(0) >= rollout.resources[0].metadata.generation
+    - rollout.resources[0].status.updatedReplicas | default(0) == rollout.resources[0].spec.replicas
+    - rollout.resources[0].status.replicas | default(0) == rollout.resources[0].spec.replicas
+    - rollout.resources[0].status.availableReplicas | default(0) == rollout.resources[0].spec.replicas

@@ -18,3 +18,4 @@ records from 0100. Supersede a record with a new one instead of rewriting it.
 | [0010](0010-owner-managed-shared-keycloak.md) | The cluster owner manages persistent shared authentication; startups own their realms |
 | [0011](0011-recommend-resources-do-not-apply-them.md) | Deployments report resource problems; VPA recommends but never changes pods |
 | [0012](0012-native-containerd-apparmor-policy.md) | Retire the exact AppArmor hotfix through an approved reboot and native-policy PostgreSQL verification |
+| [0013](0013-service-publication-before-direct-deploy.md) | Publish service images before applying the full project |

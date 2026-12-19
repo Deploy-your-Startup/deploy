@@ -81,18 +81,24 @@ def cluster(tmp_path):
         kubeconfig.write_text(config.replace(":6443", f":{port}"))
         kubeconfig.chmod(0o600)
 
-        def deploy(*definitions, **variables):
+        def deploy(*definitions, application=False, **variables):
             # Same shape as the application playbooks: roles are imported with
             # tags, services follow, and nothing mentions the report.
             playbook = tmp_path / "playbook.yml"
+            service = {"kubernetes.core.k8s": {"state": "present", "definition": "{{ item }}"},
+                       "loop": list(definitions), "loop_control": {"label": "{{ item.metadata.name }}"},
+                       "tags": "backend"}
+            if application:
+                tasks = tmp_path / "roles/backend/tasks"
+                tasks.mkdir(parents=True, exist_ok=True)
+                (tasks / "main.yml").write_text(yaml.safe_dump([service]))
+                service = {"include_role": {"name": "backend"}, "tags": "backend"}
             playbook.write_text(yaml.safe_dump([{
                 "hosts": "localhost", "connection": "local", "gather_facts": False,
                 "run_once": True,
                 "tasks": [
                     {"import_role": {"name": "project-namespace"}, "tags": "always"},
-                    {"kubernetes.core.k8s": {"state": "present", "definition": "{{ item }}"},
-                     "loop": list(definitions), "loop_control": {"label": "{{ item.metadata.name }}"},
-                     "tags": "backend"},
+                    service,
                 ],
             }]))
             settings = {
@@ -196,3 +202,15 @@ def test_vpa_recommends_without_changing_the_running_pod(cluster):
     assert after["metadata"]["uid"] == pod["metadata"]["uid"]
     assert after["spec"]["containers"][0]["resources"] == resources
     assert after["status"]["containerStatuses"][0]["restartCount"] == 0
+
+
+def test_service_deploy_requires_current_generation_available(cluster):
+    deploy, get = cluster
+    # GIVEN a generated service role and a successful first rollout
+    deploy(workload("backend", "sleep 3600"), application=True)
+    assert get("deployment", "backend", "-n", "sample")["status"]["availableReplicas"] == 1
+    # WHEN its replacement cannot start but the previous replica still serves
+    broken = workload("backend", "exit 1")
+    # THEN applying the manifest alone cannot report success
+    with pytest.raises(AssertionError, match="Require completed application rollouts"):
+        deploy(broken, application=True, startup_rollout_retries=1)

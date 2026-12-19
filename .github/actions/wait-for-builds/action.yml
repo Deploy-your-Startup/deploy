@@ -1,0 +1,9 @@
+name: Wait for service publication
+description: Require successful service workflows for this push before acquiring the deploy lock
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: ruby "${{ github.action_path }}/wait.rb"

@@ -152,6 +152,16 @@ deployment lock. A configured health check runs in the publish job for one
 service or after all deployments for multiple services. An empty `health_url`
 starts no health runner and leaves live health unverified.
 
+On push, direct Deploy waits up to one hour outside the deployment lock for
+the same commit's matching `build-and-deploy-*.yml` workflows. Configuration
+changes alone require no new image. Retry unsuccessful service workflows
+before retrying Deploy. Manual deployments use the existing images.
+The project namespace role waits for selected backend and frontend Deployment
+rollouts. Set `startup_rollout_services` to the application role names that
+match your Kubernetes Deployments if customizing a template. For public
+projects run `startup verify` to check Actions, DNS, TLS and application health.
+See [deployment order and limits](docs/adr/0013-service-publication-before-direct-deploy.md).
+
 
 Run all tests locally. `run_e2e: false` skips the additional CI browser
 run; `run_e2e: true` enables it. Dependabot PRs always run E2E in CI. See the [testing decision](docs/adr/0005-local-or-ci-e2e.md).
