@@ -109,7 +109,9 @@ Integration checks and the production image build run concurrently. With
 failed, cancelled or unexpectedly skipped check prevents publication and
 deployment. Pull requests never publish or deploy. The production image is
 exported as an OCI archive and published after the gate without rebuilding it.
-Build caches are scoped per service and target.
+Build caches are scoped per service and target. Browser shards load their
+images locally and share a separate BuildKit cache. Only shard one exports
+layers. Cache export failures do not bypass or block browser tests.
 
 Verification and publication use separate concurrency groups. A new automatic
 run cancels superseded verification for the same workflow, ref, environment and

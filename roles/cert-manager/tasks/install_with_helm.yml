@@ -101,14 +101,10 @@
   when: cert_manager_solver == "dns01"
   tags: cert-manager
 
-- name: "Apply cert-manager issuers"
+- name: "Apply cert-manager issuers and Traefik redirect"
   kubernetes.core.k8s:
     state: present
-    definition: "{{ lookup('template', 'cert-manager-issuers.yml') }}"
-  tags: cert-manager
-
-- name: "Apply Traefik redirect-to-https middleware"
-  kubernetes.core.k8s:
-    state: present
-    definition: "{{ lookup('template', 'traefik-middleware.yml') }}"
+    template:
+      - path: cert-manager-issuers.yml
+      - path: traefik-middleware.yml
   tags: cert-manager

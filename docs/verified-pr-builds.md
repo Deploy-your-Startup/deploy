@@ -45,9 +45,10 @@ commit as the reusable workflow, including callers that reference a moving ref.
 Selection validates the source merge against GitHub's original base and head,
 reconstructs its tree with Git, verifies the workflow/runtime identity, and checks
 all referenced images. It does not trust an image tag or a JSON assertion alone.
-Evidence expires after one day. Fork PRs, unknown runtime revisions, additional
-build contexts, missing metadata and incomplete reruns are not reusable. They
-keep the full pipeline. An evidence lookup API failure also falls back to full checks.
+Evidence expires after one day. A single service can use one tracked
+top-level directory such as `frontend=./frontend`. The Git tree includes
+that directory. Other additional contexts, fork PRs, unknown runtimes,
+missing metadata and incomplete reruns keep the full pipeline. An evidence lookup API failure also falls back to full checks.
 
 Resolving the shared workflow revision is required even for fresh checks. If
 Actions metadata is missing, ambiguous or unavailable, the runtime loader stops
