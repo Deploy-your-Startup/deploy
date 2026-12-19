@@ -17,10 +17,10 @@
 - name: "Apply Postgres service and storage in order"
   kubernetes.core.k8s:
     state: present
-    template:
-      - path: service.yml
-      - path: persistent-volume-claim.yml
-      - path: persistent-volume.yml
+    definition: |
+      {{ lookup('template', 'service.yml') }}
+      {{ lookup('template', 'persistent-volume-claim.yml') }}
+      {{ lookup('template', 'persistent-volume.yml') }}
   tags: postgres
 
 - name: "apply postgres deployment"

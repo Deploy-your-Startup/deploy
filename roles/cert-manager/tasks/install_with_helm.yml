@@ -104,7 +104,7 @@
 - name: "Apply cert-manager issuers and Traefik redirect"
   kubernetes.core.k8s:
     state: present
-    template:
-      - path: cert-manager-issuers.yml
-      - path: traefik-middleware.yml
+    definition: |
+      {{ lookup('template', 'cert-manager-issuers.yml') }}
+      {{ lookup('template', 'traefik-middleware.yml') }}
   tags: cert-manager

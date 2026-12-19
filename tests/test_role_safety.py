@@ -651,11 +651,16 @@ def test_batched_resources_render_in_apply_order(role, phase, kinds):
                      postgres_pv_name="sample-postgres", postgres_selected_node="node",
                      postgres_data_path="/srv/sample/postgres", cert_manager_solver="http01",
                      cert_manager_acme_email="")
-    # WHEN rendering the template list in one Kubernetes invocation.
-    batch, = [t["kubernetes.core.k8s"]["template"] for t in tasks
-              if "template" in t.get("kubernetes.core.k8s", {})]
-    resources = [doc for item in batch for doc in yaml.safe_load_all(
-        render(f"roles/{role}/templates/{item['path']}", variables))]
+    # WHEN rendering the real multi-document definition in one invocation.
+    batch, = [t["kubernetes.core.k8s"]["definition"] for t in tasks
+              if t.get("kubernetes.core.k8s", {}).get("definition", "").count("lookup(") > 1]
+    from jinja2 import Template
+
+    def lookup(plugin, name):
+        assert plugin == "template"
+        return render(f"roles/{role}/templates/{name}", variables)
+
+    resources = list(yaml.safe_load_all(Template(batch).render(lookup=lookup)))
     # THEN no empty documents or secrets enter the public batch.
     assert [doc["kind"] for doc in resources] == kinds
     if role == "postgres":
