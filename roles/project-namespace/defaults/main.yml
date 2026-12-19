@@ -12,3 +12,6 @@ startup_namespace_quota:
   persistentvolumeclaims: "4"
 # Recommendation-only VPA; see roles/vertical-pod-autoscaler/README.md.
 vertical_pod_autoscaler_enabled: false
+# Application roles whose Kubernetes Deployment has the same name.
+startup_rollout_services: [backend, frontend]
+startup_rollout_retries: 60

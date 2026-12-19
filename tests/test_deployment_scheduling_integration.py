@@ -174,6 +174,11 @@ def test_all_mutating_paths_share_one_environment_lock_without_waiting_inside_it
         assert group == 'startup-deploy-${{ inputs.environment }}'
     assert 'concurrency' not in direct['infrastructure-ready']
     assert direct['deploy']['needs'] == 'infrastructure-ready'
+    gate = direct['infrastructure-ready']['steps']
+    assert gate[0]['with']['fetch-depth'] == '0'
+    assert '/wait-for-builds@' in gate[-1]['uses']
+    assert gate[-1]['if'] == "github.event_name == 'push'"
+    assert gate[-1]['timeout-minutes'] == '60'
     assert 'infrastructure-ready' not in build
     checks = workflow('verify-service-images.yml')['jobs']['checks']['steps']
     wait = next(s for s in checks if '/wait-for-infrastructure@' in s.get('uses', ''))
