@@ -40,6 +40,8 @@ def github(tmp_path):
     git(source, 'config', 'user.name', 'Integration Test')
     git(source, 'config', 'user.email', 'test@example.invalid')
     (source / 'app.txt').write_text('base\n')
+    (source / 'ui').mkdir()
+    (source / 'ui/index.html').write_text('app')
     git(source, 'add', '.')
     git(source, 'commit', '-m', 'base')
     base = git(source, 'rev-parse', 'HEAD')
@@ -514,3 +516,17 @@ def test_service_selection_uses_real_git_and_previous_deployment(github, case):
         assert json.loads(values['matrix']) == {'include': [matrix['include'][1]]}
     else:
         assert 'matrix' not in values
+
+
+def test_tracked_ui_context_reuses_only_the_tested_tree(github):
+    # GIVEN a single service that builds its UI from a sibling directory.
+    github['matrix']['include'][0]['additional_build_context'] = 'frontend=./ui'
+    github['env']['BUILD_MATRIX'] = json.dumps(github['matrix'])
+    github['record']()
+    # WHEN the identical tree is pushed, THEN the checked archive is reusable.
+    assert github['invoke']('prepare')[1]['reuse'] == 'true'
+    assert github['invoke']('restore', BUILD_PROOF_ID='900')[0].returncode == 0
+    workspace = github['workspace']
+    (workspace / 'ui/index.html').write_text('changed')
+    git(workspace, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-am', 'ui')
+    assert github['invoke']('prepare')[1]['reuse'] == 'false'

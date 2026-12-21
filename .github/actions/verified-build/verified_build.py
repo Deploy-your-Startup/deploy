@@ -115,11 +115,15 @@ def identity():
     configuration = json.loads(os.environ['BUILD_CONFIGURATION'])
     matrix = json.loads(os.environ['BUILD_MATRIX'])
     revision = os.environ['BUILD_REVISION']
-    # Additional contexts may point outside the tracked tree or resolve mutable URLs.
-    if (not configuration.get('reuse_pr_build', True)
-            or not re.fullmatch('[0-9a-f]{40}', revision)
-            or any(item['additional_build_context'] for item in matrix['include'])):
+    if not configuration.get('reuse_pr_build', True) or not re.fullmatch('[0-9a-f]{40}', revision):
         return None, None, None
+    # A single local directory is covered by the same tree. External sources,
+    # symlinks and coupled service matrices still require fresh checks.
+    services = matrix['include']
+    if any(item['additional_build_context'] for item in services):
+        local = re.fullmatch(r'[A-Za-z0-9_-]+=\./([A-Za-z0-9_-]+)', services[0]['additional_build_context'])
+        if len(services) != 1 or not local or git('cat-file', '-t', 'HEAD:' + local[1]) != 'tree':
+            return None, None, None
     run = api('actions/runs/' + str(int(os.environ['GITHUB_RUN_ID'])))
     if not runtime_matches(run, revision):
         return None, None, None

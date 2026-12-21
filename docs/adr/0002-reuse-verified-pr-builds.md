@@ -17,7 +17,9 @@ The parallel service workflow records, after its required-checks gate, the Git
 tree, caller inputs, service matrix, workflow identity, shared runtime revision
 and the digests of every image archive. A push accepts that record only when it
 reconstructs the same tree and identity and verifies every artifact digest.
-Anything else runs the full pipeline. `reuse_pr_build: false` and manual runs
+For a single service, one named context pointing to a tracked top-level
+directory is covered by the same Git tree. External contexts and additional
+contexts in a multi-service matrix remain ineligible. Anything else runs the full pipeline. `reuse_pr_build: false` and manual runs
 always check afresh.
 
 ## Consequences

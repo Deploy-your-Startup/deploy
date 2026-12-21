@@ -187,11 +187,14 @@ def test_browser_matrix_runs_without_an_image_transfer_dependency(tmp_path, shar
     assert set(runner["jobs"]) == {"test"}
     steps = runner["jobs"]["test"]["steps"]
     build = next(step for step in steps if step.get("name") == "Build browser image on this runner")
-    assert 'docker build --file "$E2E_DIRECTORY/Dockerfile" --tag "startup-e2e:$GITHUB_RUN_ID" .' in build["run"]
-    assert build["env"]["E2E_DIRECTORY"] == "${{ inputs.directory }}"
-    # The browser build stays local and produces no build record artifact.
-    assert not any(step.get("uses", "").startswith("docker/setup-buildx-action@") for step in steps)
-    assert not any(step.get("uses", "").startswith("docker/build-push-action@") for step in steps)
+    assert build["uses"].startswith("docker/build-push-action@")
+    assert build["env"]["DOCKER_BUILD_RECORD_UPLOAD"] == "false"
+    args = build["with"]
+    assert args["file"] == "${{ inputs.directory }}/Dockerfile"
+    assert args["tags"] == "startup-e2e:${{ github.run_id }}"
+    assert args["load"] == "true" and args["push"] == "false"
+    assert args["cache-from"] == "type=gha,scope=browser-${{ inputs.artifact_prefix }}"
+    assert "matrix.shard == 1" in args["cache-to"] and "ignore-error=true" in args["cache-to"]
     assert not any(step.get("uses", "").startswith("actions/download-artifact@") for step in steps)
 
 
