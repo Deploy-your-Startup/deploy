@@ -60,7 +60,7 @@ def keycloak(tmp_path):
             "docker", "run", "-d", "--name", name,
             "-p", "127.0.0.1::8080", "-p", f"127.0.0.1:{port}:8443",
             "-v", f"{tmp_path}:/test:ro", "-e", "KC_BOOTSTRAP_ADMIN_USERNAME",
-            "-e", "KC_BOOTSTRAP_ADMIN_PASSWORD", "quay.io/keycloak/keycloak:26.8.1",
+            "-e", "KC_BOOTSTRAP_ADMIN_PASSWORD", "quay.io/keycloak/keycloak:26.8.4",
             "start-dev", f"--hostname=https://localhost:{port}",
             "--https-certificate-file=/test/cert.pem", "--https-certificate-key-file=/test/key.pem",
         ], env=environment, check=True, capture_output=True, timeout=180)

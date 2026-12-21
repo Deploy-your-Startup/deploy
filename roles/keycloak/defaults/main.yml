@@ -1,5 +1,5 @@
 ---
-keycloak_version: "26.8.1"
+keycloak_version: "26.8.4"
 keycloak_namespace: authentication
 keycloak_hostname: ""
 keycloak_tls_termination: ingress
