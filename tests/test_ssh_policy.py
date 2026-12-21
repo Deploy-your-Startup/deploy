@@ -101,3 +101,16 @@ def test_real_ssh_negotiation_and_host_rejection(tmp_path):
         assert connect('client.pub').returncode != 0
     finally:
         run('docker', 'rm', '-f', container)
+
+
+def test_ssh_variables_are_resolved_by_workflows():
+    # The runner rejects the vars context when loading a composite action.
+    assert 'vars.' not in POLICY.with_name('action.yml').read_text()
+    workflows = POLICY.parents[2] / 'workflows'
+    callers = [path.read_text() for path in workflows.glob('*.yml')
+               if '/actions/deploy@' in path.read_text()]
+    assert callers
+    for workflow in callers:
+        step = workflow.split('/actions/deploy@', 1)[1].split('        with:', 1)[0]
+        assert "STARTUP_SSH_PQ: ${{ vars.STARTUP_SSH_PQ || 'required' }}" in step
+        assert "STARTUP_SSH_REQUIRE_PINS: ${{ vars.STARTUP_SSH_REQUIRE_PINS || 'false' }}" in step

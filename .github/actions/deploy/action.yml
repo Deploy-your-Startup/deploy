@@ -164,8 +164,6 @@ runs:
       env:
         SSH_AUTH_SOCK: /tmp/ssh_agent.sock
         STARTUP_VAULT_PASSWORD: ${{ inputs.vault_password }}
-        STARTUP_SSH_PQ: ${{ vars.STARTUP_SSH_PQ || 'required' }}
-        STARTUP_SSH_REQUIRE_PINS: ${{ vars.STARTUP_SSH_REQUIRE_PINS || 'false' }}
         STARTUP_DEPLOY_SERVICE: ${{ inputs.service }}
         STARTUP_DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
       working-directory: ./deployment
