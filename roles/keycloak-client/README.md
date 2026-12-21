@@ -2,7 +2,7 @@
 
 Bind a startup to an existing Keycloak service and administrator recovery Secret
 named `keycloak` in `keycloak_namespace` (default `authentication`). This role
-does not install or upgrade the shared server. Tested with Keycloak 26.8.1;
+does not install or upgrade the shared server. Tested with Keycloak 26.8.4;
 the integrated passkey login forms require a compatible Keycloak version and
 the standard browser authentication flow.
 
