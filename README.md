@@ -19,6 +19,11 @@ application, follow the [CLI quickstart](https://github.com/Deploy-your-Startup/
 Contributor conventions live in [AGENTS.md](AGENTS.md); lasting design
 decisions are recorded in [docs/adr](docs/adr/README.md).
 
+## Private Factory Hub
+
+The optional [Factory Hub role](roles/factory-hub/README.md) deploys a private
+Hub to a dedicated single-node cluster through the operator CLI.
+
 ## Shared Keycloak authentication
 
 Projects may opt into a shared Keycloak installation managed by the cluster
