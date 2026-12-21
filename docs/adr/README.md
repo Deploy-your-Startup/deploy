@@ -20,3 +20,4 @@ records from 0100. Supersede a record with a new one instead of rewriting it.
 | [0012](0012-native-containerd-apparmor-policy.md) | Retire the exact AppArmor hotfix through an approved reboot and native-policy PostgreSQL verification |
 | [0013](0013-service-publication-before-direct-deploy.md) | Publish service images before applying the full project |
 | [0014](0014-ssh-policy.md) | Require hybrid SSH key exchange and support pinned host keys in CI |
+| [0015](0015-private-factory.md) | Keep the private Factory Hub on a dedicated owner-managed node |
