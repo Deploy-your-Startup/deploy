@@ -59,6 +59,9 @@ jobs:
       - name: Deploy application
         if: steps.current.outputs.current == 'true'
         uses: Deploy-your-Startup/deploy/.github/actions/deploy@main
+        env:
+          STARTUP_SSH_PQ: ${{ vars.STARTUP_SSH_PQ || 'required' }}
+          STARTUP_SSH_REQUIRE_PINS: ${{ vars.STARTUP_SSH_REQUIRE_PINS || 'false' }}
         with:
           environment: ${{ inputs.environment || github.event.inputs.environment || 'production' }}
           vault_password: ${{ secrets.VAULT_PASSWORD }}
