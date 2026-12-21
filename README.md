@@ -769,3 +769,7 @@ report measures the union of covered code, not the sum of suite percentages.
 Run `mise run check` with Docker available. The checks, including the KPI
 browser checks against real Umami, OAuth2 Proxy and Traefik images, are
 described in [checking shared roles](docs/role-checks.md).
+
+## Deployment SSH security
+
+See [SSH policy and host verification](docs/adr/0014-ssh-policy.md) before upgrading older servers.

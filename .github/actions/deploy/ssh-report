@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# OpenSSH closes inherited descriptors. A private FIFO keeps debug output
+# separate from remote stderr without ever saving raw connection details.
+set -euo pipefail
+dir="$(mktemp -d)"
+trap 'rm -f "$dir/log"; rmdir "$dir"' EXIT
+mkfifo "$dir/log"
+LC_ALL=C awk '
+  /^debug1: kex: algorithm: mlkem768x25519-sha256[[:space:]]*$/ {print "SSH negotiated ML-KEM-768 + X25519."; fflush()}
+  /^debug1: kex: algorithm: sntrup761x25519-sha512(@openssh.com)?[[:space:]]*$/ {print "SSH negotiated SNTRUP761 + X25519."; fflush()}
+  /^debug1: kex: host key algorithm: ssh-ed25519[[:space:]]*$/ {print "SSH server signature uses Ed25519."; fflush()}
+' < "$dir/log" >> "${GITHUB_STEP_SUMMARY:?}" 2>/dev/null &
+reader=$!
+status=0
+ssh -v -E "$dir/log" "$@" || status=$?
+if (( status == 255 )); then
+  echo "SSH failed. Check host pins, login permissions and hybrid support." >&2
+fi
+# A persistent control master can outlive the caller. Leave its reader alive.
+if (( status != 0 )); then kill "$reader" 2>/dev/null || true; fi
+exit "$status"
