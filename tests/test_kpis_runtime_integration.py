@@ -47,8 +47,11 @@ def umami():
     created = []
 
     def docker(*args, check=True, stdin=None):
-        return subprocess.run(['docker', *args], input=stdin, capture_output=True,
-                              text=True, env=env, check=check, timeout=120)
+        result = subprocess.run(['docker', *args], input=stdin, capture_output=True,
+                                text=True, env=env, check=False, timeout=120)
+        # CalledProcessError hides why Docker refused a container.
+        assert not check or result.returncode == 0, f'docker {args[0]}: {result.stderr[-2000:]}'
+        return result
 
     try:
         # GIVEN the pinned database image and the role's actual SQL initializer.

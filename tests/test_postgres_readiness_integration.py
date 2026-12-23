@@ -49,4 +49,4 @@ def test_postgres_deployment_waits_for_real_database_readiness():
         else:
             pytest.fail("Rendered Postgres readiness probe never became healthy")
     finally:
-        subprocess.run(["docker", "rm", "--force", container], capture_output=True)
+        subprocess.run(["docker", "rm", "--force", "--volumes", container], capture_output=True)

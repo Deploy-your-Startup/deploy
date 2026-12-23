@@ -164,6 +164,9 @@ def test_report_names_inherited_limits_oom_kills_and_exhausted_quota(cluster):
 
 def test_vpa_recommends_without_changing_the_running_pod(cluster):
     deploy, get = cluster
+    # K3s registers its bundled metrics-server a few seconds after the node.
+    wait_for(lambda: get("apiservice", "v1beta1.metrics.k8s.io"), 120,
+             lambda: "K3s did not register metrics-server")
     resources = {"requests": {"cpu": "10m", "memory": "16Mi"}, "limits": {"cpu": "100m", "memory": "64Mi"}}
     # GIVEN a single-instance service that even asks for automatic updates.
     autoscaler = {
