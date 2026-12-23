@@ -78,4 +78,4 @@ else:raise SystemExit('Unexpected Kubernetes request')
         assert owner == b"restore_user"
         assert "synthetic-password" not in trace.read_text()
     finally:
-        subprocess.run(["docker", "rm", "--force", container], capture_output=True)
+        subprocess.run(["docker", "rm", "--force", "--volumes", container], capture_output=True)
