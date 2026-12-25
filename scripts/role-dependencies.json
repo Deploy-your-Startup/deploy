@@ -34,6 +34,15 @@
     "chart": "cert-manager-webhook-hetzner"
   },
   {
+    "name": "Vertical Pod Autoscaler",
+    "path": "roles/vertical-pod-autoscaler/defaults/main.yml",
+    "key": "vertical_pod_autoscaler_chart_version",
+    "kind": "helm",
+    "url": "https://kubernetes.github.io/autoscaler/index.yaml",
+    "series": 1,
+    "chart": "vertical-pod-autoscaler"
+  },
+  {
     "name": "Hetzner cloud controller",
     "path": "roles/hetzner-cloud-controller-manager/defaults/main.yml",
     "key": "hcloud_ccm_chart_version",

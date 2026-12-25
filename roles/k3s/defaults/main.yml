@@ -1,5 +1,5 @@
 ---
-k3s_version: "v1.36.5+k3s1"
+k3s_version: "v1.37.4+k3s1"
 
 # Upgrading an existing node is opt-in. A normal `infrastructure` run must never
 # restart k3s just because someone bumped k3s_version in a template sync, so the
@@ -13,3 +13,12 @@ k3s_upgrade_ready_timeout: 300
 # Skip the preflight that compares the composed exec args against the running
 # systemd unit. Only set this once you have checked the reported difference.
 k3s_force_exec: false
+
+# Explicit approval of the extra node reboot and ephemeral PostgreSQL check.
+# Only affects the exact previously installed static AppArmor hotfix.
+k3s_apparmor_migrate: "{{ lookup('ansible.builtin.env', 'STARTUP_K3S_APPARMOR_MIGRATE') == '1' }}"
+k3s_apparmor_postgres_image: "postgres:18.6"
+
+# Filesystem/reboot boundaries are configurable for isolated integration nodes.
+k3s_apparmor_root: ""
+k3s_apparmor_boot_time_command: "cat /proc/sys/kernel/random/boot_id"

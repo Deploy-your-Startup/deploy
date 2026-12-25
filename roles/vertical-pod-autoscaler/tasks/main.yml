@@ -1,0 +1,21 @@
+---
+- name: Look up the installed Vertical Pod Autoscaler
+  kubernetes.core.k8s_info:
+    api_version: helm.cattle.io/v1
+    kind: HelmChart
+    namespace: kube-system
+    name: vertical-pod-autoscaler
+  register: vertical_pod_autoscaler_release
+
+- name: Require the cluster owner to install the Vertical Pod Autoscaler
+  ansible.builtin.assert:
+    that: vertical_pod_autoscaler_release.resources | length > 0
+    fail_msg: >-
+      The Vertical Pod Autoscaler is shared by every startup on this cluster.
+      Set vertical_pod_autoscaler_enabled in the cluster owner's project and
+      deploy it first.
+  when: not (startup_cluster_managed | default(true) | bool)
+
+- name: Install the recommender
+  ansible.builtin.include_tasks: install.yml
+  when: startup_cluster_managed | default(true) | bool

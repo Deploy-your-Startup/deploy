@@ -1,5 +1,7 @@
 ---
 startup_namespace_policy: false
+# Limit for containers that set none while the policy is on.
+startup_container_default_memory_limit: 1Gi
 startup_namespace_quota:
   requests.cpu: "2"
   requests.memory: "2Gi"
@@ -8,3 +10,8 @@ startup_namespace_quota:
   pods: "20"
   services: "10"
   persistentvolumeclaims: "4"
+# Recommendation-only VPA; see roles/vertical-pod-autoscaler/README.md.
+vertical_pod_autoscaler_enabled: false
+# Application roles whose Kubernetes Deployment has the same name.
+startup_rollout_services: [backend, frontend]
+startup_rollout_retries: 60

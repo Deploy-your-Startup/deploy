@@ -95,3 +95,7 @@
   delegate_to: "{{ os_upgrade_master }}"
   changed_when: false
   when: os_upgrade_execute | bool
+
+- name: Require native containerd fix on every selected node before OS changes
+  ansible.builtin.import_tasks: ../../k3s/tasks/apparmor-require-native.yml
+  when: os_upgrade_execute | bool and os_upgrade_target == '26.04'

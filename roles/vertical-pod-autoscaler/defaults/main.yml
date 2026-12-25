@@ -1,0 +1,4 @@
+---
+# Chart 0.18.0 ships VPA 1.8.1.
+vertical_pod_autoscaler_chart_version: "0.18.0"
+vertical_pod_autoscaler_namespace: vertical-pod-autoscaler

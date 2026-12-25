@@ -25,7 +25,12 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - uses: Deploy-your-Startup/deploy/.github/actions/wait-for-infrastructure@main
+      - uses: Deploy-your-Startup/deploy/.github/actions/wait-for-builds@main
+        if: github.event_name == 'push'
+        timeout-minutes: 60
 
   deploy:
     needs: infrastructure-ready
@@ -54,6 +59,9 @@ jobs:
       - name: Deploy application
         if: steps.current.outputs.current == 'true'
         uses: Deploy-your-Startup/deploy/.github/actions/deploy@main
+        env:
+          STARTUP_SSH_PQ: ${{ vars.STARTUP_SSH_PQ || 'required' }}
+          STARTUP_SSH_REQUIRE_PINS: ${{ vars.STARTUP_SSH_REQUIRE_PINS || 'false' }}
         with:
           environment: ${{ inputs.environment || github.event.inputs.environment || 'production' }}
           vault_password: ${{ secrets.VAULT_PASSWORD }}

@@ -75,18 +75,67 @@ def runtime_matches(run, revision):
     return len(refs) == 1 and refs[0]['sha'] == revision
 
 
+def changed_services(run, matrix):
+    """Only narrow independent contexts with a known base. Never skip a missed deploy."""
+    services = matrix['include']
+    event = os.environ['GITHUB_EVENT_NAME']
+    if len(services) < 2 or event not in ('pull_request', 'push'):
+        return matrix
+    payload = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_bytes())
+    base = git('rev-parse', 'HEAD^1')
+    if event == 'pull_request':
+        if base != payload['pull_request']['base']['sha']:
+            return matrix
+    else:
+        if payload['before'] != base or payload['forced'] or os.environ['GITHUB_RUN_ATTEMPT'] != '1':
+            return matrix
+        # A failed, superseded or manual predecessor requires a complete rollout.
+        query = urllib.parse.urlencode({'branch': run['head_branch'], 'per_page': 2})
+        runs = api(f"actions/workflows/{run['workflow_id']}/runs?{query}")['workflow_runs']
+        if len(runs) != 2 or runs[0]['id'] != run['id']:
+            return matrix
+        previous = runs[1]
+        if (previous['event'] != 'push' or previous['head_branch'] != run['head_branch']
+                or previous['head_sha'] != base or previous['conclusion'] != 'success'
+                or not runtime_matches(previous, os.environ['BUILD_REVISION'])):
+            return matrix
+        jobs = api(f"actions/runs/{previous['id']}/jobs?per_page=100")['jobs']
+        if not any(step['name'] == 'Deploy service' and step['conclusion'] == 'success'
+                   for job in jobs for step in job.get('steps', [])):
+            return matrix
+    paths = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z', base, 'HEAD'],
+                                    cwd=os.environ['GITHUB_WORKSPACE']).decode().split('\0')[:-1]
+    roots = {path.partition('/')[0] if '/' in path else None for path in paths}
+    if not roots or not roots < {item['service'] for item in services}:
+        return matrix
+    return {'include': [item for item in services if item['service'] in roots]}
+
+
 def identity():
     configuration = json.loads(os.environ['BUILD_CONFIGURATION'])
     matrix = json.loads(os.environ['BUILD_MATRIX'])
     revision = os.environ['BUILD_REVISION']
-    # Additional contexts may point outside the tracked tree or resolve mutable URLs.
-    if (not configuration.get('reuse_pr_build', True)
-            or not re.fullmatch('[0-9a-f]{40}', revision)
-            or any(item['additional_build_context'] for item in matrix['include'])):
+    if not configuration.get('reuse_pr_build', True) or not re.fullmatch('[0-9a-f]{40}', revision):
         return None, None, None
+    # A single local directory is covered by the same tree. External sources,
+    # symlinks and coupled service matrices still require fresh checks.
+    services = matrix['include']
+    if any(item['additional_build_context'] for item in services):
+        local = re.fullmatch(r'[A-Za-z0-9_-]+=\./([A-Za-z0-9_-]+)', services[0]['additional_build_context'])
+        if len(services) != 1 or not local or git('cat-file', '-t', 'HEAD:' + local[1]) != 'tree':
+            return None, None, None
     run = api('actions/runs/' + str(int(os.environ['GITHUB_RUN_ID'])))
     if not runtime_matches(run, revision):
         return None, None, None
+    if os.environ['BUILD_MODE'] == 'prepare':
+        try:
+            selected = changed_services(run, matrix)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            selected = matrix
+        if selected != matrix:
+            matrix = selected
+            output(matrix=json.dumps(matrix))
+            print('Changed services:', ', '.join(item['service'] for item in matrix['include']))
     value = {
         'schema': SCHEMA, 'repository': os.environ['GITHUB_REPOSITORY'],
         'tree': git('rev-parse', 'HEAD^{tree}'), 'runtime': revision,
@@ -189,7 +238,7 @@ def prepare():
             return
         output(key=key)
         if os.environ['GITHUB_EVENT_NAME'] != 'push':
-            print('Full checks: PR and manual runs always execute the complete pipeline.')
+            print('Full checks: PR and manual runs execute fresh checks.')
             return
         query = urllib.parse.urlencode({'name': 'verified-pr-' + key, 'per_page': 100})
         candidates = api('actions/artifacts?' + query)['artifacts']

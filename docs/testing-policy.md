@@ -30,6 +30,20 @@ Record uncovered flows in project documentation or issues and extend coverage as
 those flows are changed. Keep optional provider checks explicit and record the
 credentials or environment they require without storing secrets.
 
+## Coding-agent behavior
+
+Whenever a change introduces or modifies expected coding-agent behavior through
+skills, AGENTS.md, prompts, templates or agent workflows, add or update a
+behavioral evaluation in the shared
+[Promptfoo suite](https://github.com/Deploy-your-Startup/cli/blob/main/evals/README.md), which has runnable examples.
+Test realistic owner requests, with deterministic checks for verifiable outcomes
+and an LLM judge for meaning. Include positive and negative scenarios and verify
+that the evaluation detects the targeted failure. Report results and skipped
+evaluations as completion evidence. The
+[full rule](https://github.com/Deploy-your-Startup/cli/blob/main/docs/testing-policy.md#coding-agent-behavior) and
+[ADR 0003](https://github.com/Deploy-your-Startup/cli/blob/main/docs/adr/0003-behavioral-agent-evaluations.md) live in the CLI
+repository.
+
 ## CI and release evidence
 
 A green pipeline means the enabled checks passed. It does not prove complete

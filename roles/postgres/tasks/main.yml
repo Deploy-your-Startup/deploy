@@ -14,22 +14,13 @@
   diff: false
   tags: postgres
 
-- name: "apply postgres service"
+- name: "Apply Postgres service and storage in order"
   kubernetes.core.k8s:
     state: present
-    definition: "{{ lookup('template', 'service.yml') }}"
-  tags: postgres
-
-- name: "apply postgres persistent volume claim"
-  kubernetes.core.k8s:
-    state: present
-    definition: "{{ lookup('template', 'persistent-volume-claim.yml') }}"
-  tags: postgres
-
-- name: "apply postgres persistent volume"
-  kubernetes.core.k8s:
-    state: present
-    definition: "{{ lookup('template', 'persistent-volume.yml') }}"
+    definition: |
+      {{ lookup('template', 'service.yml') }}
+      {{ lookup('template', 'persistent-volume-claim.yml') }}
+      {{ lookup('template', 'persistent-volume.yml') }}
   tags: postgres
 
 - name: "apply postgres deployment"

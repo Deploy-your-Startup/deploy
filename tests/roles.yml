@@ -5,6 +5,7 @@
   roles:
     - cert-manager
     - docker-secrets
+    - factory-hub
     - hetzner-cloud-controller-manager
     - hetzner-csi-provider
     - hetzner-dns
@@ -26,6 +27,7 @@
     - python
     - tailscale
     - tailscale-auth
+    - vertical-pod-autoscaler
   tasks:
     - name: Validate roles/cert-manager/tasks/install_with_helm.yml
       ansible.builtin.import_tasks: ../roles/cert-manager/tasks/install_with_helm.yml

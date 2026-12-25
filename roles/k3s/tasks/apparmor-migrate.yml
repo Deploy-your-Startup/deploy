@@ -1,0 +1,69 @@
+---
+# Do not unload an in-use kernel profile: that can unconfine surviving tasks.
+# containerd LoadDefaultProfile skips a name that is already loaded. A real
+# node reboot after deleting only our persistent override resolves both issues.
+- name: Verify the running containerd server after installing fixed k3s
+  ansible.builtin.command: k3s ctr version
+  register: k3s_apparmor_runtime
+  changed_when: false
+
+- name: Refuse cleanup unless the running server has the reviewed fix
+  ansible.builtin.assert:
+    that:
+      - "k3s_apparmor_runtime.stdout is search('(?ms)^Server:\\s*\\n\\s*Version:\\s+v2\\.3\\.8-k3s1(?:\\.36)?\\s*$')"
+    fail_msg: The running containerd server is not a source-verified fixed build; preserving the hotfix.
+
+- name: Require AppArmor and forced stacking before retiring their hotfix
+  ansible.builtin.shell: |
+    set -eu
+    test "$(cat {{ k3s_apparmor_root }}/sys/module/apparmor/parameters/enabled)" = Y
+    test "$(cat {{ k3s_apparmor_root }}/proc/sys/kernel/apparmor_restrict_unprivileged_unconfined)" = 1
+  changed_when: false
+
+- name: Read boot identity before migration
+  ansible.builtin.command: "{{ k3s_apparmor_boot_time_command }}"
+  register: k3s_apparmor_boot
+  changed_when: false
+
+- name: Save boot identity before removing the override
+  ansible.builtin.copy:
+    content: "{{ k3s_apparmor_boot.stdout | trim }}\n"
+    dest: "{{ k3s_apparmor_root }}/var/lib/rancher/k3s/.startup-apparmor-migration"
+    owner: root
+    group: root
+    mode: '0600'
+    force: false
+
+- name: Recheck policy identity immediately before cleanup
+  ansible.builtin.stat:
+    path: "{{ k3s_apparmor_root }}/etc/apparmor.d/cri-containerd.apparmor.d"
+    checksum_algorithm: sha256
+    follow: false
+  register: k3s_apparmor_cleanup
+
+- name: Preserve profiles changed since preflight
+  ansible.builtin.assert:
+    that:
+      - >-
+        not k3s_apparmor_cleanup.stat.exists or
+        (k3s_apparmor_cleanup.stat.isreg | default(false) and
+         k3s_apparmor_cleanup.stat.checksum | default('') ==
+         '4399de54951e362baa46b46bc513814250637cc20f782eafdb3d768330ddb19e')
+    fail_msg: The policy changed since preflight; preserving it and stopping migration.
+
+- name: Remove only the byte-identical static hotfix
+  ansible.builtin.file:
+    path: "{{ k3s_apparmor_root }}/etc/apparmor.d/cri-containerd.apparmor.d"
+    state: absent
+  when: k3s_apparmor_cleanup.stat.exists
+
+- name: Read saved boot identity for interruption recovery
+  ansible.builtin.slurp:
+    src: "{{ k3s_apparmor_root }}/var/lib/rancher/k3s/.startup-apparmor-migration"
+  register: k3s_apparmor_saved_boot
+
+- name: Reboot once to clear the preloaded policy and restart fixed k3s
+  ansible.builtin.reboot:
+    boot_time_command: "{{ k3s_apparmor_boot_time_command }}"
+    reboot_timeout: "{{ k3s_upgrade_ready_timeout }}"
+  when: (k3s_apparmor_saved_boot.content | b64decode | trim) == (k3s_apparmor_boot.stdout | trim)

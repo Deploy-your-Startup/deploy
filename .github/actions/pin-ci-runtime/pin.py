@@ -51,7 +51,7 @@ def main():
         outputs = {
             'current-deployment': ['current'],
             'docker-test': ['coverage_file'],
-            'verified-build': ['key', 'reuse', 'proof_id', 'record'],
+            'verified-build': ['key', 'reuse', 'proof_id', 'record', 'matrix'],
         }.get(name, [])
         action = {
             'name': 'Pinned ' + name, 'description': 'Shared CI runtime at ' + reference,

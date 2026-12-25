@@ -94,7 +94,11 @@ jobs:
           name: ${{ matrix.service }}-production-image-${{ github.run_attempt }}
           path: ${{ runner.temp }}
       - name: Install image transfer tool
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq skopeo
+        run: |
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq skopeo
+          fi
       - name: Publish checked image without rebuilding
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
@@ -102,18 +106,32 @@ jobs:
         run: |
           # GitHub preserves owner/repository case; registry paths must be lowercase.
           IMAGE="${IMAGE,,}"
-          skopeo copy --all --authfile "$HOME/.docker/config.json" \
-            "oci-archive:$RUNNER_TEMP/production-image.tar" "docker://$IMAGE:$TAG"
-          skopeo copy --all --authfile "$HOME/.docker/config.json" \
-            "docker://$IMAGE:$TAG" "docker://$IMAGE:latest"
+          # Push both tags from the archive: reading back the tag just pushed
+          # can fail with "manifest unknown" before the registry serves it.
+          # The layers already exist, so the second push only adds the tag.
+          for tag in "$TAG" latest; do
+            skopeo copy --all --authfile "$HOME/.docker/config.json" \
+              "oci-archive:$RUNNER_TEMP/production-image.tar" "docker://$IMAGE:$tag"
+          done
       - name: Deploy service
         uses: Deploy-your-Startup/deploy/.github/actions/deploy@main
+        env:
+          STARTUP_SSH_PQ: ${{ vars.STARTUP_SSH_PQ || 'required' }}
+          STARTUP_SSH_REQUIRE_PINS: ${{ vars.STARTUP_SSH_REQUIRE_PINS || 'false' }}
         with:
           environment: ${{ inputs.environment }}
           service: ${{ matrix.service }}
           vault_password: ${{ secrets.VAULT_PASSWORD }}
 
+      - name: Verify single-service health
+        if: strategy.job-total == 1 && fromJSON(inputs.configuration).health_url != ''
+        uses: Deploy-your-Startup/deploy/.github/actions/deployment-health@main
+        with:
+          url: ${{ fromJSON(inputs.configuration).health_url }}
+
   health:
+    # Multi-service health must wait for every deployment.
+    if: fromJSON(inputs.configuration).health_url != '' && fromJSON(inputs.matrix).include[1].service != ''
     needs: [current, publish]
     runs-on: ubuntu-latest
     permissions:

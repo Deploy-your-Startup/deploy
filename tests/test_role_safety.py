@@ -637,3 +637,31 @@ def test_kpis_allowlist_uses_exact_encoded_session_emails():
     assert urllib.parse.parse_qs(address.query) == {
         'allowed_emails': ['owner@example.test,analyst+metrics@example.test']}
     assert auth['authRequestHeaders'] == ['Cookie']
+
+
+@pytest.mark.parametrize("role,phase,kinds", [
+    ("postgres", "main", ["Service", "PersistentVolumeClaim", "PersistentVolume"]),
+    ("cert-manager", "install_with_helm", ["Issuer", "Middleware"]),
+    ("cert-manager", "install_with_k3s_helm", ["Issuer", "Middleware"]),
+])
+def test_batched_resources_render_in_apply_order(role, phase, kinds):
+    # GIVEN the real role and a namespaced application.
+    tasks = load(f"roles/{role}/tasks/{phase}.yml")
+    variables = dict(k8s_namespace="sample", project_name="sample", postgres_port=5432,
+                     postgres_pv_name="sample-postgres", postgres_selected_node="node",
+                     postgres_data_path="/srv/sample/postgres", cert_manager_solver="http01",
+                     cert_manager_acme_email="")
+    # WHEN rendering the real multi-document definition in one invocation.
+    batch, = [t["kubernetes.core.k8s"]["definition"] for t in tasks
+              if t.get("kubernetes.core.k8s", {}).get("definition", "").count("lookup(") > 1]
+    from jinja2 import Template
+
+    def lookup(plugin, name):
+        assert plugin == "template"
+        return render(f"roles/{role}/templates/{name}", variables)
+
+    resources = list(yaml.safe_load_all(Template(batch).render(lookup=lookup)))
+    # THEN no empty documents or secrets enter the public batch.
+    assert [doc["kind"] for doc in resources] == kinds
+    if role == "postgres":
+        assert resources[1]["spec"]["volumeName"] == resources[2]["metadata"]["name"]

@@ -1,0 +1,82 @@
+---
+- name: Require an explicitly selected private single-node Factory
+  ansible.builtin.assert:
+    that:
+      - factory_hub_dedicated | default(false) is sameas true
+      - network_mode | default('') == 'private'
+      - ansible_play_hosts_all == [inventory_hostname]
+      - inventory_hostname == factory_hub_host | default('')
+      - ansible_host | default(inventory_hostname) == inventory_hostname
+      - inventory_hostname is match('^[a-z][a-z0-9-]{0,62}$')
+      - factory_hub_apply | default(false) is sameas true
+    fail_msg: Select a dedicated private host with startup factory remote up.
+
+- name: Inspect namespaces before selecting a deployment path
+  ansible.builtin.command: k3s kubectl get namespaces -o json
+  register: factory_hub_inventory
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Refuse shared clusters before any changes
+  vars:
+    permitted: [default, kube-system, kube-public, kube-node-lease, factory-hub, factory-runners]
+    names: "{{ (factory_hub_inventory.stdout | from_json)['items'] | map(attribute='metadata.name') | list }}"
+  ansible.builtin.assert:
+    that:
+      - names | difference(permitted) | length == 0
+      - "'factory-runners' not in names or 'factory-hub' in names"
+    fail_msg: This profile requires a dedicated cluster.
+
+- name: Install or resume the pinned private Hub through the operator CLI
+  ansible.builtin.command:
+    argv:
+      - startup
+      - factory
+      - remote
+      - install
+      - --host
+      - "{{ inventory_hostname }}"
+      - --yes
+  delegate_to: localhost
+  become: false
+  when: "'factory-runners' not in (factory_hub_inventory.stdout | from_json)['items'] | map(attribute='metadata.name') | list"
+  register: factory_hub_install
+  changed_when: "' · ready · ' not in factory_hub_install.stdout"
+  no_log: true
+
+- name: Check Hub revision, runner ownership and encrypted k3s before extensions
+  ansible.builtin.command:
+    argv: [startup, factory, remote, status, --host, "{{ inventory_hostname }}"]
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  no_log: true
+
+- name: Install the project-owned private profile on a new Hub
+  ansible.builtin.include_tasks:
+    file: "{{ playbook_dir }}/factory-hub-profile.yml"
+    apply:
+      tags: [factory-hub]
+  when:
+    - factory_hub_profile | default(false) is sameas true
+    - "'factory-runners' not in (factory_hub_inventory.stdout | from_json)['items'] | map(attribute='metadata.name') | list"
+    - not ansible_check_mode
+
+- name: Verify the private runner profile without modifying existing orders
+  ansible.builtin.command:
+    argv: [k3s, kubectl, -n, factory-hub, rollout, status, "deployment/{{ item }}", --timeout=120s]
+  changed_when: false
+  loop: [order-controller, broker-reader]
+  when: factory_hub_profile | default(false) is sameas true
+
+- name: Require an offline runner namespace
+  ansible.builtin.command: k3s kubectl -n factory-runners get networkpolicy offline -o json
+  changed_when: false
+  register: factory_hub_policy
+  failed_when: >-
+    factory_hub_policy.rc != 0 or
+    (factory_hub_policy.stdout | from_json).spec.podSelector != {} or
+    'Egress' not in (factory_hub_policy.stdout | from_json).spec.policyTypes or
+    (factory_hub_policy.stdout | from_json).spec.egress | default([]) | length != 0
+  when: factory_hub_profile | default(false) is sameas true

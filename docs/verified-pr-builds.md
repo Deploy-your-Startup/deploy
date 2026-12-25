@@ -45,9 +45,10 @@ commit as the reusable workflow, including callers that reference a moving ref.
 Selection validates the source merge against GitHub's original base and head,
 reconstructs its tree with Git, verifies the workflow/runtime identity, and checks
 all referenced images. It does not trust an image tag or a JSON assertion alone.
-Evidence expires after one day. Fork PRs, unknown runtime revisions, additional
-build contexts, missing metadata and incomplete reruns are not reusable. They
-keep the full pipeline. An evidence lookup API failure also falls back to full checks.
+Evidence expires after one day. A single service can use one tracked
+top-level directory such as `frontend=./frontend`. The Git tree includes
+that directory. Other additional contexts, fork PRs, unknown runtimes,
+missing metadata and incomplete reruns keep the full pipeline. An evidence lookup API failure also falls back to full checks.
 
 Resolving the shared workflow revision is required even for fresh checks. If
 Actions metadata is missing, ambiguous or unavailable, the runtime loader stops
@@ -60,6 +61,11 @@ the image transfer tool. It does not execute files from the PR archive. If an
 artifact disappears, changes or fails verification **after** selection, the job
 fails before registry login/publication; rerun manually for fresh checks. No
 failed, cancelled or unexpectedly skipped fresh checks authorize deployment.
+
+The publish job pushes the run tag and `latest` from the same OCI archive and
+never reads a tag back from the registry, which may not serve a just-pushed
+manifest yet. Fresh image artifacts are named per run attempt, so a failed
+deploy needs **Re-run all jobs**; **Re-run failed jobs** finds no artifact.
 
 Images and checks must depend on tracked source and the declared workflow
 inputs. Branch-name/commit-derived build behavior, mutable external build

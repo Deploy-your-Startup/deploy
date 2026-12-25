@@ -34,7 +34,8 @@ run and every pin change need access to Ansible Galaxy.
 
 `./make.sh test` runs independent scenarios in parallel pytest-xdist workers
 against one Docker daemon. After their teardown, it runs the three-server K3s
-encryption check and the KPI browser tests serially. This leaves Docker network
+encryption check, the resource report and VPA checks on a one-server K3s and the
+KPI browser tests serially. This leaves Docker network
 capacity for K3s and gives Chromium a stable network during navigation. Keycloak
 runtime and passkey scenarios also run in this serial phase. They exercise production-mode
 Keycloak/PostgreSQL, confidential clients, realm/session isolation, browser login,
@@ -62,6 +63,14 @@ startup ansible validate --playbook tests/roles.yml \
 
 Use a static test inventory to avoid provider lookups. The command uses local
 files without refreshing shared roles or resolving a Vault password.
+
+The native AppArmor migration checks execute the real k3s role on disposable
+Ubuntu nodes and run the shipped probe script against a real PostgreSQL image.
+They cover exact-file deletion, custom profiles/symlinks, approval and runtime
+guards, reboot ordering, post-reboot SQL failure and interruption recovery.
+Kubernetes, reboot and kernel policy loading use external boundary stand-ins;
+forced stacking still needs a real Ubuntu 26.04 VM qualification. See
+[the native migration](operational-safeguards.md#ubuntu-2604-containerd-apparmor-compatibility).
 
 ## CI workflows of this repository
 

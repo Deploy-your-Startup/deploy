@@ -169,6 +169,7 @@ runs:
       working-directory: ./deployment
       run: |
         set -euo pipefail
+        source "${{ github.action_path }}/ssh-policy.sh"
         if [ "$STARTUP_DEPLOY_SERVICE" = "infrastructure" ]; then
           ./make.sh infrastructure --environment "$STARTUP_DEPLOY_ENVIRONMENT" --no-refresh
         elif [ -z "$STARTUP_DEPLOY_SERVICE" ]; then

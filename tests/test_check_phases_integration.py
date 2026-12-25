@@ -9,7 +9,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize('failure', ['none', 'parallel', 'k3s', 'browser', 'keycloak', 'passkeys'])
+@pytest.mark.parametrize('failure', ['none', 'parallel', 'k3s', 'resources', 'browser', 'keycloak', 'passkeys'])
 def test_browser_checks_wait_for_parallel_teardown_and_preserve_failures(tmp_path, failure):
     # GIVEN the shipped entrypoint and real pytest workers sharing a network boundary.
     for name in ('make.sh', 'pyproject.toml', 'uv.lock', '.python-version'):
@@ -39,6 +39,14 @@ def test_k3s_cluster():
     assert Path('container-removed').exists(), 'K3s overlapped parallel container lifecycle'
     Path('k3s-removed').touch()
     assert os.environ['CHECK_PHASE_FAILURE'] != 'k3s', 'k3s failure'
+''')
+    (tests / 'test_resource_report_integration.py').write_text('''
+import os
+from pathlib import Path
+
+def test_resource_cluster():
+    assert Path('k3s-removed').exists(), 'resource cluster overlapped the K3s cluster'
+    assert os.environ['CHECK_PHASE_FAILURE'] != 'resources', 'resources failure'
 ''')
     (tests / 'test_kpis_runtime_integration.py').write_text('''
 import os

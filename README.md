@@ -19,6 +19,11 @@ application, follow the [CLI quickstart](https://github.com/Deploy-your-Startup/
 Contributor conventions live in [AGENTS.md](AGENTS.md); lasting design
 decisions are recorded in [docs/adr](docs/adr/README.md).
 
+## Private Factory Hub
+
+The optional [Factory Hub role](roles/factory-hub/README.md) deploys a private
+Hub to a dedicated single-node cluster through the operator CLI.
+
 ## Shared Keycloak authentication
 
 Projects may opt into a shared Keycloak installation managed by the cluster
@@ -109,7 +114,9 @@ Integration checks and the production image build run concurrently. With
 failed, cancelled or unexpectedly skipped check prevents publication and
 deployment. Pull requests never publish or deploy. The production image is
 exported as an OCI archive and published after the gate without rebuilding it.
-Build caches are scoped per service and target.
+Build caches are scoped per service and target. Browser shards load their
+images locally and share a separate BuildKit cache. Only shard one exports
+layers. Cache export failures do not bypass or block browser tests.
 
 Verification and publication use separate concurrency groups. A new automatic
 run cancels superseded verification for the same workflow, ref, environment and
@@ -135,9 +142,33 @@ For an application with several services, supply `service: app` (the workflow's
 concurrency/artifact prefix) and `services` as a JSON array, for example
 `[{"service":"backend"},{"service":"frontend","run_tests":false,"require_coverage":false}]`.
 Each entry inherits the common inputs and may override its test, lint, coverage,
-platform and additional-context settings. All services build in parallel; one
+platform and additional-context settings. Selected services build in parallel. One
 browser suite gates publication of all of them. This avoids rebuilding and
 rerunning the same browser suite separately for frontend and backend changes.
+
+For independent service directories, a PR that changes only one directory checks
+only that service. Pushes also require a successful deployment of the exact
+parent on the same branch and workflow at the same shared revision. A missing
+baseline, shared files, additional build contexts or manual runs select every
+service. Set `reuse_pr_build: false` for coupled services that must always run
+together. The selected matrix is part of the PR evidence. The browser gate and
+project preflight still cover the application.
+
+Infrastructure readiness runs in the existing verification gate before the
+deployment lock. A configured health check runs in the publish job for one
+service or after all deployments for multiple services. An empty `health_url`
+starts no health runner and leaves live health unverified.
+
+On push, direct Deploy waits up to one hour outside the deployment lock for
+the same commit's matching `build-and-deploy-*.yml` workflows. Configuration
+changes alone require no new image. Retry unsuccessful service workflows
+before retrying Deploy. Manual deployments use the existing images.
+The project namespace role waits for selected backend and frontend Deployment
+rollouts. Set `startup_rollout_services` to the application role names that
+match your Kubernetes Deployments if customizing a template. For public
+projects run `startup verify` to check Actions, DNS, TLS and application health.
+See [deployment order and limits](docs/adr/0013-service-publication-before-direct-deploy.md).
+
 
 Run all tests locally. `run_e2e: false` skips the additional CI browser
 run; `run_e2e: true` enables it. Dependabot PRs always run E2E in CI. See the [testing decision](docs/adr/0005-local-or-ci-e2e.md).
@@ -517,6 +548,12 @@ your-project/
 
 ## Shared infrastructure roles
 
+New k3s installations default to `v1.37.4+k3s1`, including the native
+containerd AppArmor fix for Ubuntu 26.04 PostgreSQL startup. Existing nodes are
+upgraded only on request. The exact previously installed static hotfix has an
+explicit, reboot-verified migration; custom profiles are preserved. See
+[native policy migration](docs/operational-safeguards.md#ubuntu-2604-containerd-apparmor-compatibility).
+
 The [weekly dependency audit](docs/role-dependencies.md) compares role defaults
 and Ansible collections with stable upstream releases and maintains one review
 issue. It never changes pins or deploys infrastructure.
@@ -527,6 +564,7 @@ Projects load shared roles from their pinned `.shared-roles` checkout:
 | --- | --- |
 | `postgres` | Local database; configure database credentials and storage placement in project group_vars. |
 | `cert-manager` | TLS certificates; configure the ACME solver and operator contact. |
+| [`vertical-pod-autoscaler`](roles/vertical-pod-autoscaler/README.md) | Optional usage-based resource recommendations, enabled by the cluster owner; never changes pods. |
 | [`keycloak`](roles/keycloak/README.md) | Cluster-owner-managed authentication with separate storage, explicit upgrades and backups. |
 | [`keycloak-client`](roles/keycloak-client/README.md) | Per-startup realms and confidential clients, optional passkeys and session policy. |
 | [`oauth2-proxy`](roles/oauth2-proxy/README.md) | OIDC reverse proxy; set `base_domain`, `auth_domain`, `auth_audience`, and Vault values `oauth2_proxy_client_id`, `oauth2_proxy_client_secret`, `oauth2_proxy_cookie_secret`. Guard the project's role import/include with `oauth2_proxy_enabled \| default(false)`. |
@@ -663,6 +701,21 @@ available; back up each startup separately before cluster maintenance.
 The guards that keep routine runs from damaging servers, data or DNS are listed
 in [operational safeguards](docs/operational-safeguards.md).
 
+## Container resources
+
+Every deployment ends with a resource report. It warns about containers that
+
+- set no memory limit and silently get the shared-cluster default
+  (`startup_container_default_memory_limit`, 1 GiB),
+- were `OOMKilled`, or
+- cannot start because the namespace quota (`startup_namespace_quota`) is used up.
+
+The report never fails a deployment. It shows the state right after applying the
+manifests; a later memory kill appears in the next report. For usage-based
+suggestions, enable the optional
+[Vertical Pod Autoscaler role](roles/vertical-pod-autoscaler/README.md). It only
+recommends values and never restarts or changes pods.
+
 ## Ubuntu LTS release upgrades
 
 The shared `os-upgrade-playbook.yml` and `os-upgrade` role support
@@ -721,3 +774,7 @@ report measures the union of covered code, not the sum of suite percentages.
 Run `mise run check` with Docker available. The checks, including the KPI
 browser checks against real Umami, OAuth2 Proxy and Traefik images, are
 described in [checking shared roles](docs/role-checks.md).
+
+## Deployment SSH security
+
+See [SSH policy and host verification](docs/adr/0014-ssh-policy.md) before upgrading older servers.

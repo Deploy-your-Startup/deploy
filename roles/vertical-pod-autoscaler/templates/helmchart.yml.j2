@@ -1,0 +1,26 @@
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: vertical-pod-autoscaler
+  namespace: kube-system
+spec:
+  chart: "https://github.com/kubernetes/autoscaler/releases/download/vertical-pod-autoscaler-chart-{{ vertical_pod_autoscaler_chart_version }}/vertical-pod-autoscaler-{{ vertical_pod_autoscaler_chart_version }}.tgz"
+  targetNamespace: "{{ vertical_pod_autoscaler_namespace }}"
+  createNamespace: true
+  valuesContent: |-
+    # Without updater and admission controller nothing can evict, resize or
+    # rewrite a pod, whatever updateMode an application asks for.
+    updater:
+      enabled: false
+    admissionController:
+      enabled: false
+    recommender:
+      replicas: 1
+      podDisruptionBudget:
+        enabled: false
+      resources:
+        requests:
+          cpu: 10m
+          memory: 64Mi
+        limits:
+          memory: 512Mi
