@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIPPED_DIRECTORIES = {".git", "node_modules", ".venv", "dist", "build", ".pytest_cache"}
+SKIPPED_DIRECTORIES = {".git", "node_modules", ".venv", ".collections", "dist", "build", ".pytest_cache"}
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 IMPORT = re.compile(r"^@(\S+)$", re.MULTILINE)
 
